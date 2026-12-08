@@ -99,9 +99,12 @@ public:
     static void IdentifyStopHandler(Identify *);
     static void IdentifyHandleOp(app_event_t event);
 
+    // Called by the example platform glue (MatterStackInit) when the shell
+    // is enabled.
+    static void StartAppShellTask();
+
 private:
     friend void StartAppTask(void);
-    friend PlatformManagerImpl;
 
     static uint32_t AppRebootCheck(uint32_t time = 0);
 
@@ -121,10 +124,8 @@ private:
     static bool ButtonPressed(void);
 #endif
 
-    static void ScheduleInit(intptr_t arg);
     static void AppTaskMain(void * pvParameter);
 
-    static void StartAppShellTask();
     static void AppShellTask(void * args);
 
     EndpointId mEndpointId = (EndpointId) 1;

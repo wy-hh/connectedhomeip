@@ -18,6 +18,7 @@
 #pragma once
 
 #include <platform/CHIPDeviceEvent.h>
+#include "CHIPDevicePlatformConfig.h"
 #include <system/SystemPacketBuffer.h>
 
 namespace chip {
@@ -30,7 +31,23 @@ namespace DeviceEventType {
  */
 enum PublicPlatformSpecificEventTypes
 {
-    /* None currently defined */
+    // Wi-Fi commissioning events: posted by wifi_event_handler
+    // (NetworkCommissioningDriver.cpp) and consumed by NetworkEventHandler.
+    kWiFiOnInitDone = kRange_PublicPlatformSpecific,
+    kWiFiOnScanDone,
+    kWiFiOnConnecting,
+    kWiFiOnConnected,
+    kGotIpAddress,
+    kGotIpv6Address,
+    kWiFiOnDisconnected,
+
+    /**
+     * Posted by the platform when it requires a restart (factory-reset wipe
+     * complete, applied OTA image pending). The application layer receives
+     * this event through its own handler and owns the reboot decision
+     * itself (whether and when to restart).
+     */
+    kPlatformBflbRebootRequest,
 };
 
 /**
@@ -38,13 +55,22 @@ enum PublicPlatformSpecificEventTypes
  */
 enum InternalPlatformSpecificEventTypes
 {
-    kPlatformZephyrEvent = kRange_InternalPlatformSpecific,
-    kPlatformZephyrBleConnected,
-    kPlatformZephyrBleDisconnected,
-    kPlatformZephyrBleCCCWrite,
-    kPlatformZephyrBleC1WriteEvent,
-    kPlatformZephyrBleC2IndDoneEvent,
-    kPlatformZephyrBleOutOfBuffersEvent,
+    kPlatformBflbEvent = kRange_InternalPlatformSpecific,
+    kPlatformBflbBleConnected,
+    kPlatformBflbBleDisconnected,
+    kPlatformBflbBleCCCWrite,
+    kPlatformBflbBleC1WriteEvent,
+    kPlatformBflbBleC2IndDoneEvent,
+    kPlatformBflbBleOutOfBuffersEvent,
+#if CHIP_DEVICE_CONFIG_ENABLE_BOUFFALO_BLE_CENTRAL
+    kPlatformBflbBleCentralScanMatch,
+    kPlatformBflbBleCentralScanError,
+    kPlatformBflbBleCentralConnected,
+    kPlatformBflbBleCentralDisconnected,
+    kPlatformBflbBleCentralGattReady,
+    kPlatformBflbBleCentralIndication,
+    kPlatformBflbBleCentralWriteComplete,
+#endif
 };
 
 } // namespace DeviceEventType
@@ -74,6 +100,37 @@ struct BleC2IndDoneEventType
     uint8_t Result;
 };
 
+#if CHIP_DEVICE_CONFIG_ENABLE_BOUFFALO_BLE_CENTRAL
+struct BleCentralScanMatchEventType
+{
+    uint8_t Address[6];
+    uint8_t AddressType;
+};
+
+struct BleCentralScanErrorEventType
+{
+    int32_t Status;
+};
+
+struct BleCentralConnectionEventType
+{
+    struct bt_conn * BtConn;
+    uint8_t HciResult;
+};
+
+struct BleCentralGattReadyEventType
+{
+    uint8_t Status;
+};
+
+struct BleCentralDataEventType
+{
+    struct bt_conn * BtConn;
+    ::chip::System::PacketBuffer * Data;
+    uint8_t Status;
+};
+#endif
+
 /**
  * Represents platform-specific event information for Bouffalo Lab platforms.
  */
@@ -85,6 +142,13 @@ struct ChipDevicePlatformEvent final
         BleCCCWriteEventType BleCCCWriteEvent;
         BleC1WriteEventType BleC1WriteEvent;
         BleC2IndDoneEventType BleC2IndDoneEvent;
+#if CHIP_DEVICE_CONFIG_ENABLE_BOUFFALO_BLE_CENTRAL
+        BleCentralScanMatchEventType BleCentralScanMatchEvent;
+        BleCentralScanErrorEventType BleCentralScanErrorEvent;
+        BleCentralConnectionEventType BleCentralConnectionEvent;
+        BleCentralGattReadyEventType BleCentralGattReadyEvent;
+        BleCentralDataEventType BleCentralDataEvent;
+#endif
     };
 };
 #else

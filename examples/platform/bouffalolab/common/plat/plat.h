@@ -34,6 +34,10 @@ typedef void (*app_pds_gpio_irq_handler_t)(void * arg);
 #include <lib/core/CHIPError.h>
 void appError(CHIP_ERROR error);
 
+// Full Matter stack bring-up, implemented per SDK flow (bouffalo_sdk vs
+// iot_sdk) and called by the application task once its event loop runs.
+CHIP_ERROR MatterStackInit(void);
+
 extern "C" void platform_port_init(void);
 #else
 

@@ -15,6 +15,13 @@
  *    See the License for the specific language governing permissions and
  *    limitations under the License.
  */
+
+/*
+ * Matter stack bring-up for the legacy bl_iot_sdk (GN) targets:
+ * bl602 / bl702 / bl702l. The bouffalo_sdk flow keeps its own variant in
+ * common/bouffalo_sdk/platform.cpp; both implement the MatterStackInit()
+ * contract declared in plat/plat.h.
+ */
 #include <DeviceInfoProviderImpl.h>
 #include <OTAConfig.h>
 #include <app/server/Dnssd.h>
@@ -25,6 +32,10 @@
 #include <platform/bouffalolab/common/PlatformManagerImpl.h>
 #include <setup_payload/OnboardingCodesUtil.h>
 #include <system/SystemClock.h>
+
+extern "C" {
+#include <bl_sys.h>
+}
 
 #if HEAP_MONITORING
 #include <MemMonitoring.h>
@@ -170,6 +181,13 @@ void ChipEventHandler(const ChipDeviceEvent * event, intptr_t arg)
         ChipLogProgress(NotSpecified, "Commissioning complete");
         GetAppTask().PostEvent(AppTask::APP_EVENT_COMMISSION_COMPLETE);
         break;
+    case DeviceEventType::kPlatformBflbRebootRequest:
+        // Factory-reset wipe or OTA apply is complete and the platform asks
+        // the application to decide the restart; the example policy restarts
+        // immediately.
+        ChipLogProgress(NotSpecified, "Reboot request accepted, restarting...");
+        bl_sys_reset_por();
+        break;
     default:
         break;
     }
@@ -218,7 +236,10 @@ class AppFabricTableDelegate : public FabricTable::Delegate
 };
 #endif
 
-CHIP_ERROR PlatformManagerImpl::PlatformInit(void)
+// Full Matter stack bring-up for the bl_iot_sdk examples. Called by the
+// application task after the platform event loop is running; the platform
+// layer no longer invokes an application hook from _RunEventLoop.
+CHIP_ERROR MatterStackInit(void)
 {
     chip::RendezvousInformationFlags rendezvousMode(chip::RendezvousInformationFlag::kOnNetwork);
 #if CONFIG_BOUFFALOLAB_FACTORY_DATA_ENABLE
@@ -338,8 +359,6 @@ CHIP_ERROR PlatformManagerImpl::PlatformInit(void)
 #if PW_RPC_ENABLED
     chip::rpc::Init();
 #endif
-
-    vTaskResume(GetAppTask().sAppTaskHandle);
 
     return CHIP_NO_ERROR;
 }

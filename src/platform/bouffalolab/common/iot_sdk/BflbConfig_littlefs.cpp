@@ -15,41 +15,42 @@
  *    limitations under the License.
  */
 
-#include <lfs.h>
-extern "C" {
-#include <lfs_port.h>
-}
+/**
+ * BflbConfig backend on raw littlefs for the bl_iot_sdk targets
+ * (BL602/BL702/BL702L; the bl_iot_sdk has no lfs_kv component).
+ *
+ * The platform mounts littlefs itself via lfs_xip_init() and stores every
+ * key as a file under its own "/_blcfg_" namespace directory ('/' mapped to
+ * '_'). The factory-reset pending flag is a root-level file, outside the
+ * wiped namespace directory: written before the wipe, an interrupted reset
+ * resumes from Init() on the next boot.
+ *
+ * The bouffalo_sdk targets (BFLB) use the lfs_kv backend in
+ * common/bouffalo_sdk/BflbConfig_littlefs.cpp.
+ */
 
 #include <platform/internal/CHIPDeviceLayerInternal.h>
 
 #include <platform/bouffalolab/common/BflbConfig.h>
 
-#ifndef BflbConfig_LFS_NAMESPACE
-#define BflbConfig_LFS_NAMESPACE "/_blcfg_"
-#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#ifndef BflbConfig_SLASH
-#define BflbConfig_SLASH '-'
-#endif
+extern "C" {
+#include <lfs.h>
+#include <lfs_port.h>
+}
 
 namespace chip {
 namespace DeviceLayer {
 namespace Internal {
 
-#if CHIP_DEVICE_LAYER_TARGET_BFLB
-static struct lfs_context lfs_ctx = { .partition_name = (char *) "PSM" };
-static struct lfs_config lfs_cfg  = {
-     .read_size      = 256,
-     .prog_size      = 256,
-     .block_size     = 4096,
-     .block_cycles   = 500,
-     .cache_size     = 512,
-     .lookahead_size = 256,
-};
-static lfs_t * BflbConfig_lfs = NULL;
-#else
-static lfs_t * BflbConfig_lfs = nullptr;
+#ifndef BflbConfig_LFS_NAMESPACE
+#define BflbConfig_LFS_NAMESPACE "/_blcfg_"
 #endif
+
+static lfs_t * BflbConfig_lfs = nullptr;
 
 static inline char * blcfg_convert_key(const char * pKey, const char * pNameSpace = NULL)
 {
@@ -86,6 +87,9 @@ static inline char * blcfg_convert_key(const char * pKey, const char * pNameSpac
     return pName;
 }
 
+// Wipe every key in the namespace directory, then remove the root-level
+// pending flag. The flag is written before the wipe, so an interrupted
+// reset resumes from BflbConfig::Init on the next boot.
 static CHIP_ERROR blcfg_do_factory_reset(void)
 {
     CHIP_ERROR err = CHIP_NO_ERROR;
@@ -166,11 +170,7 @@ void BflbConfig::Init(void)
     int ret;
     struct lfs_info stat;
 
-#if CHIP_DEVICE_LAYER_TARGET_BFLB
-    BflbConfig_lfs = lfs_xip_init(&lfs_ctx, &lfs_cfg);
-#else
     BflbConfig_lfs = lfs_xip_init();
-#endif
     VerifyOrExit(BflbConfig_lfs != NULL, err = CHIP_ERROR_PERSISTED_STORAGE_FAILED);
 
     /* init namespace */

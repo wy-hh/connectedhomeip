@@ -22,6 +22,10 @@ import("${chip_root}/src/system/system.gni")
 
 import("device.gni")
 
+if (chip_device_platform == "bflb") {
+  import("bouffalolab/BFLB/args.gni")
+}
+
 assert(chip_enable_openthread == "DEPRECATED",
        "chip_enable_openthread is deprecated. Please use chip_enable_thread!")
 
@@ -415,6 +419,12 @@ if (chip_device_platform != "none" && chip_device_platform != "external") {
             possible_device_layer_target_defines) {
       if (possible_device_layer_target_define == device_layer_target_define) {
         found_device_layer_target_define = true
+        defines += [
+          "CHIP_DEVICE_LAYER_TARGET_${possible_device_layer_target_define}=1",
+        ]
+      } else if (chip_device_platform == "bflb" &&
+                 possible_device_layer_target_define ==
+                 chip_bouffalo_sdk_chip_define) {
         defines += [
           "CHIP_DEVICE_LAYER_TARGET_${possible_device_layer_target_define}=1",
         ]

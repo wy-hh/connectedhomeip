@@ -137,7 +137,8 @@ bouffalolab_executable("contact_sensor_app") {
     "${examples_plat_dir}/common/iot_sdk/uart.cpp",
     "${examples_plat_dir}/common/plat/OTAConfig.cpp",
     "${examples_plat_dir}/common/plat/main.cpp",
-    "${examples_plat_dir}/common/plat/platform.cpp",
+    "${examples_plat_dir}/common/iot_sdk/platform.cpp",
+    "${examples_plat_dir}/common/plat/WifiSavedNetwork.cpp",
   ]
 
   deps = [

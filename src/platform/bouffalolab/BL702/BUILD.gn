@@ -61,7 +61,7 @@ static_library("BL702") {
   if (bouffalo_sdk_component_easyflash_enabled) {
     sources += [ "../common/BflbConfig.cpp" ]
   } else {
-    sources += [ "../common/BflbConfig_littlefs.cpp" ]
+    sources += [ "../common/iot_sdk/BflbConfig_littlefs.cpp" ]
   }
 
   deps = [

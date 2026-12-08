@@ -98,9 +98,7 @@ public:
 
 private:
     friend void StartAppTask(void);
-    friend PlatformManagerImpl;
 
-    static void ScheduleInit(intptr_t arg);
     static void AppTaskMain(void * pvParameter);
 
     uint64_t mButtonPressedTime;

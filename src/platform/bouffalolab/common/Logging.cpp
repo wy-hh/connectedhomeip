@@ -35,10 +35,6 @@
 #include <FreeRTOS.h>
 #include <semphr.h>
 #include <task.h>
-#if CHIP_DEVICE_LAYER_TARGET_BL602 || CHIP_DEVICE_LAYER_TARGET_BL702 || CHIP_DEVICE_LAYER_TARGET_BL702L
-#include <utils_log.h>
-#endif
-
 namespace chip {
 namespace Logging {
 namespace Platform {
@@ -78,25 +74,13 @@ void LogV(const char * module, uint8_t category, const char * msg, va_list v)
     switch (category)
     {
     case kLogCategory_Error:
-#if CHIP_DEVICE_LAYER_TARGET_BL602 || CHIP_DEVICE_LAYER_TARGET_BL702 || CHIP_DEVICE_LAYER_TARGET_BL702L
-        __utils_printf("[%10lu][%s][ERROR] %s\r\n", xTaskGetTickCount(), module, formattedMsg);
-#else
         printf("[%10lu][%s][ERROR] %s\r\n", xTaskGetTickCount(), module, formattedMsg);
-#endif
         break;
     case kLogCategory_Progress:
-#if CHIP_DEVICE_LAYER_TARGET_BL602 || CHIP_DEVICE_LAYER_TARGET_BL702 || CHIP_DEVICE_LAYER_TARGET_BL702L
-        __utils_printf("[%10lu][%s][PROGR] %s\r\n", xTaskGetTickCount(), module, formattedMsg);
-#else
         printf("[%10lu][%s][PROGR] %s\r\n", xTaskGetTickCount(), module, formattedMsg);
-#endif
         break;
     case kLogCategory_Detail:
-#if CHIP_DEVICE_LAYER_TARGET_BL602 || CHIP_DEVICE_LAYER_TARGET_BL702 || CHIP_DEVICE_LAYER_TARGET_BL702L
-        __utils_printf("[%10lu][%s][DETAIL] %s\r\n", xTaskGetTickCount(), module, formattedMsg);
-#else
         printf("[%10lu][%s][DETAIL] %s\r\n", xTaskGetTickCount(), module, formattedMsg);
-#endif
         break;
     }
 #else
@@ -126,7 +110,10 @@ void LogV(const char * module, uint8_t category, const char * msg, va_list v)
     PigweedLogger::putString(newline, strlen(newline));
 #endif
 
-    VerifyOrDo(shouldLock, xSemaphoreGiveRecursive(sLogMutex));
+    if (shouldLock)
+    {
+        xSemaphoreGiveRecursive(sLogMutex);
+    }
 }
 
 } // namespace Platform

@@ -17,59 +17,24 @@
 
 #include <platform/internal/CHIPDeviceLayerInternal.h>
 
-#include <platform/DiagnosticDataProvider.h>
-
-#include <platform/bouffalolab/common/DiagnosticDataProviderImpl.h>
-#if CHIP_DEVICE_CONFIG_ENABLE_WIFI
-#include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
-#endif
-
+#if defined(BL602)
+extern "C" {
+#include <bl60x_fw_api.h>
+#include <wifi_mgmr.h>
+}
+#else
 extern "C" {
 #undef IS_ENABLED
 #include <wifi_mgmr.h>
 #include <wifi_mgmr_ext.h>
 }
-
 #include <bl_fw_api.h>
-#include <inet/UDPEndPointImplLwIP.h>
+#endif
 
-namespace {
-constexpr uint8_t kDtimActivityUnicast = 0;
-constexpr uint8_t kDtimActivityMdns    = 1;
-extern "C" void app_dtim_activity_notify(uint8_t kind) __attribute__((weak));
+#include <platform/DiagnosticDataProvider.h>
 
-class BflbEndpointQueueFilter final : public chip::Inet::EndpointQueueFilter
-{
-public:
-    FilterOutcome FilterBeforeEnqueue(const void * endpoint, const chip::Inet::IPPacketInfo & pktInfo,
-                                      const chip::System::PacketBufferHandle & pktPayload) override
-    {
-        (void) endpoint;
-        (void) pktPayload;
-        if (app_dtim_activity_notify != nullptr)
-        {
-            constexpr uint16_t kMatterPort = 5540;
-            constexpr uint16_t kMdnsPort   = 5353;
-            if (pktInfo.DestPort == kMdnsPort && pktInfo.DestAddress.IsMulticast())
-            {
-                app_dtim_activity_notify(kDtimActivityMdns);
-            }
-            else if (!pktInfo.DestAddress.IsMulticast() && (pktInfo.DestPort == kMatterPort || pktInfo.SrcPort == kMatterPort))
-            {
-                app_dtim_activity_notify(kDtimActivityUnicast);
-            }
-        }
-        return FilterOutcome::kAllowPacket;
-    }
-};
-
-BflbEndpointQueueFilter sEndpointQueueFilter;
-} // namespace
-
-extern "C" void bflb_connectivity_manager_set_endpoint_queue_filter(void)
-{
-    chip::Inet::UDPEndPointImpl::SetQueueFilter(&sEndpointQueueFilter);
-}
+#include <platform/bouffalolab/common/DiagnosticDataProviderImpl.h>
+#include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
 
 using namespace ::chip;
 
@@ -86,11 +51,14 @@ void ConnectivityManagerImpl::OnWiFiStationDisconnected()
 
     ChipLogError(DeviceLayer, "WiFi station disconnect, reason %d.", reason);
 
+#if !defined(BL602)
     ChipDeviceEvent event;
     event.Type                          = DeviceEventType::kWiFiConnectivityChange;
     event.WiFiConnectivityChange.Result = kConnectivity_Lost;
     PlatformMgr().PostEventOrDie(&event);
+#endif
 
+#if defined(BL602) || defined(CONFIG_FHOST)
     switch (reason)
     {
     case WLAN_FW_TX_ASSOC_FRAME_ALLOCATE_FAIILURE:
@@ -142,6 +110,12 @@ void ConnectivityManagerImpl::OnWiFiStationDisconnected()
         }
         break;
     }
+#else
+    if (delegate)
+    {
+        delegate->OnAssociationFailureDetected(associationFailureCause, reason);
+    }
+#endif
 
     if (delegate)
     {

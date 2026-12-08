@@ -18,11 +18,35 @@
 
 import("//build_overrides/chip.gni")
 
+declare_args() {
+  # The SDK build selects the silicon independently of the shared BFLB
+  # DeviceLayer target. Supplied by the Bouffalo SDK CMake integration.
+  chip_bouffalo_sdk_chip = ""
+}
+
+assert(
+    chip_bouffalo_sdk_chip == "" || chip_bouffalo_sdk_chip == "bl602" ||
+        chip_bouffalo_sdk_chip == "bl616" ||
+        chip_bouffalo_sdk_chip == "bl616cl" ||
+        chip_bouffalo_sdk_chip == "bl618dg" ||
+        chip_bouffalo_sdk_chip == "bl702" || chip_bouffalo_sdk_chip == "bl702l",
+    "Unsupported Bouffalo SDK chip: ${chip_bouffalo_sdk_chip}")
+
+if (chip_bouffalo_sdk_chip != "") {
+  chip_bouffalo_sdk_chip_define =
+      string_replace(chip_bouffalo_sdk_chip, "bl", "BL")
+  chip_bouffalo_sdk_chip_define =
+      string_replace(chip_bouffalo_sdk_chip_define, "dg", "DG")
+  chip_bouffalo_sdk_chip_define =
+      string_replace(chip_bouffalo_sdk_chip_define, "cl", "CL")
+  chip_bouffalo_sdk_chip_define =
+      string_replace(chip_bouffalo_sdk_chip_define, "l", "L")
+}
+
 chip_device_platform = "bflb"
 chip_enable_ota_requestor = true
 chip_build_tests = false
 chip_inet_config_enable_tcp_endpoint = false
-chip_mdns = "minimal"
 
 # Use a single project config header for all Matter subsystems.
 chip_project_config_include = "<CHIPProjectConfig.h>"

@@ -144,7 +144,13 @@ void AppTask::AppTaskMain(void * pvParameter)
         appError(ret);
     }
 
-    vTaskSuspend(NULL);
+    CHIP_ERROR initErr = MatterStackInit();
+    if (initErr != CHIP_NO_ERROR)
+    {
+        ChipLogError(NotSpecified, "MatterStackInit() failed");
+        appError(initErr);
+    }
+
 #if CHIP_DEVICE_LAYER_TARGET_BFLB
     pm_enable_tickless();
 #endif
