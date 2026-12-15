@@ -30,7 +30,7 @@
 #endif
 
 extern "C" {
-#if defined(BL702L) || defined(BL616) || defined(BL616CL)
+#if defined(BL702L) || defined(BL616) || defined(BL616CL) || defined(BL618DG)
 #include <btble_lib_api.h>
 #else
 #include <ble_lib_api.h>
@@ -172,7 +172,7 @@ CHIP_ERROR BLEManagerImpl::_Init()
     // CONFIG_BLE_USING_DYNAMIC_RAM the host context (p_bt_dev) is allocated
     // by bt_enable, so InitRandomStaticAddress()/bt_id_create below MUST run
     // after it.
-#if defined(BL702L) || defined(BL616) || defined(BL616CL)
+#if defined(BL702L) || defined(BL616) || defined(BL616CL) || defined(BL618DG)
     btble_controller_init(configMAX_PRIORITIES - 1);
 #else
     ble_controller_init(configMAX_PRIORITIES - 1);
@@ -485,8 +485,13 @@ void BLEManagerImpl::HandleCentralScanTimeout(System::Layer *, void * context)
         }
         else
         {
-            ChipLogError(Ble, "BLE central scan timed out without finding discriminator %u",
-                         self->mCentralDiscriminator.GetLongValue());
+            // Manual pairing codes only carry a short (8-bit) discriminator,
+            // in which case GetLongValue() would VerifyOrDie. Log whichever
+            // form the scan actually filtered on.
+            const unsigned discriminatorValue = self->mCentralDiscriminator.IsShortDiscriminator()
+                ? static_cast<unsigned>(self->mCentralDiscriminator.GetShortValue())
+                : static_cast<unsigned>(self->mCentralDiscriminator.GetLongValue());
+            ChipLogError(Ble, "BLE central scan timed out without finding discriminator %u", discriminatorValue);
         }
         self->HandleCentralConnectionError(CHIP_ERROR_TIMEOUT);
     }
