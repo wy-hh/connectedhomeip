@@ -1,0 +1,28 @@
+# Shared application-level Kconfig symbols for the Matter examples on the
+# bouffalo_sdk/CMake flow (BFLB). Each app Kconfig sources this file and the
+# SDK Kconfig; the actual selections come from the app Makefile CONFIG_*
+# variables, which override these defaults.
+#
+# The bouffalo_sdk strict Kconfig flow (tools/kconfig/config_seed.py) errors
+# on assignments to undefined symbols, so every CONFIG_* exported by the
+# example Makefiles must be declared here or in the SDK Kconfig.
+
+config WIFI
+	bool "Matter over Wi-Fi"
+	default n
+
+config ETHERNET
+	bool "Matter over Ethernet"
+	default n
+
+config MFD
+	bool "Manufacturing data partition"
+	default n
+
+config CHIP_HEAP_MONITOR
+	bool "Matter heap monitor"
+	default n
+
+config CHIP_ROTATING_DEVICE_ID
+	bool "Matter rotating device ID"
+	default n

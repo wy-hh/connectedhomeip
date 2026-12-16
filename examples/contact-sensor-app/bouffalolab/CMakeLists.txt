@@ -52,7 +52,6 @@ bflb_defer_constructors_to_platform_init()
 
 # GN owns only its child directory; SDK configuration remains build-local.
 set(MATTER_GN_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/matter-gn")
-set(_matter_sdk_config_header "${CMAKE_BINARY_DIR}/generated/autoconfig.h")
 
 # Use the Matter partition table when factory data is enabled so the SDK
 # post-processing step emits a partition.bin with the MFD partition.
@@ -173,8 +172,8 @@ list(APPEND MATTER_CFLAGS_CC -I${EXAMPLE_DIR}/bflb)
 list(APPEND MATTER_CFLAGS_C  -I${EXAMPLE_DIR}/bflb/wifi)
 list(APPEND MATTER_CFLAGS_CC -I${EXAMPLE_DIR}/bflb/wifi)
 
-list(APPEND MATTER_CFLAGS_C  -include ${_matter_sdk_config_header})
-list(APPEND MATTER_CFLAGS_CC -include ${_matter_sdk_config_header})
+list(APPEND MATTER_CFLAGS_C  -include ${CMAKE_CURRENT_BINARY_DIR}/generated/autoconfig.h)
+list(APPEND MATTER_CFLAGS_CC -include ${CMAKE_CURRENT_BINARY_DIR}/generated/autoconfig.h)
 
 list(APPEND MATTER_CFLAGS_C  -UMBEDTLS_NET_C)
 list(APPEND MATTER_CFLAGS_CC -UMBEDTLS_NET_C)
