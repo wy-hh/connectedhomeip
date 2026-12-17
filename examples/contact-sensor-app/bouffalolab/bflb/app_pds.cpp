@@ -65,7 +65,6 @@ extern "C" {
 #include <bl_lp.h>
 #include <board.h>
 #include <clock_manager.h>
-#include <easyflash.h>
 #include <pm_manager.h>
 }
 
@@ -461,7 +460,6 @@ extern "C" void app_pre_matter_init(void)
     bl_lp_init();
     bl_lp_sys_callback_register(lp_enter, NULL, lp_exit, NULL);
 
-    easyflash_init();
     app_set_clock_source(CLOCK_SOURCE_PASSIVE);
     s_gpio_dev = bflb_device_get_by_name("gpio");
 #if CHIP_DETAIL_LOGGING
