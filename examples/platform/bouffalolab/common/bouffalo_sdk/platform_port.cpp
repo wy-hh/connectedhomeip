@@ -27,8 +27,6 @@ extern "C" {
 #include <board.h>
 #include <lfs_kv.h>
 #if CHIP_DEVICE_CONFIG_ENABLE_WIFI || CHIP_DEVICE_CONFIG_ENABLE_ETHERNET
-// lwIP is only linked into Wi-Fi / Ethernet builds (Thread-only builds use
-// the OpenThread endpoints instead).
 #include <lwip/netif.h>
 #include <lwip/tcpip.h>
 #include <lwip/igmp.h>
@@ -47,13 +45,6 @@ extern "C" void app_pre_matter_init(void) __attribute__((weak));
 extern "C" void app_pre_matter_init(void) {}
 
 #if CHIP_DEVICE_CONFIG_ENABLE_WIFI || CHIP_DEVICE_CONFIG_ENABLE_ETHERNET
-// The wl80211 netif is created without the multicast/IPv6 flags: the driver
-// only sets them under the legacy CFG_IPV6 define, which the cmake build
-// flow never defines. Without them Matter's mDNS multicast join hits the
-// lwIP "attempt to join on non-IGMP netif" assertion and no IPv6
-// link-local address is created. OR the flags in and start IGMP/IPv6 on
-// every netif at app init, before the first multicast join (the netifs are
-// created by the SDK SYSINIT flow, so they already exist here).
 static void app_netif_multicast_setup(void)
 {
     LOCK_TCPIP_CORE();
@@ -120,8 +111,6 @@ void platform_port_init(void)
 }
 
 #if CONFIG_ENABLE_CHIP_SHELL
-// Dump every key/value pair in the lfs_kv store (the PSM partition), to see
-// what fills the partition when littlefs reports "No more free space".
 extern "C" int kvdump_cmd(int argc, char ** argv)
 {
     (void) argc;

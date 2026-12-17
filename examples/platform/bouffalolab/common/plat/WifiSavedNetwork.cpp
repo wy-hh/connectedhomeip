@@ -16,15 +16,6 @@
  *    limitations under the License.
  */
 
-/**
- * Default saved-Wi-Fi-network storage for the Bouffalo Lab examples, backed
- * by the BflbConfig key-value store (the same keys, and therefore the same
- * on-flash layout, the platform layer used before the storage hooks were
- * introduced). Products override the hooks to keep the credentials
- * elsewhere (MFD, secure file, cloud cache); see
- * platform/bouffalolab/common/NetworkCommissioningDriver.h.
- */
-
 #include <lib/core/CHIPError.h>
 
 #include <platform/bouffalolab/common/BflbConfig.h>

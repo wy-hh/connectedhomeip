@@ -27,12 +27,6 @@
 #include <lwip/tcpip.h>
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
-// Wi-Fi glue merged from wifi_mgmr_portable.c (see the definitions below the
-// includes): the STA netif accessor shared with the SDK Matter examples'
-// backbone/route hooks and the platform managers, plus the SDK scan wrapper.
-// The Wi-Fi backend is selected by the SDK build (CONFIG_FHOST /
-// CONFIG_WL80211, mutually exclusive); both backends ship the manager
-// headers below with the same API and event codes.
 #if defined(CONFIG_FHOST) && defined(CONFIG_WL80211)
 #error "CONFIG_FHOST and CONFIG_WL80211 are mutually exclusive"
 #endif
@@ -46,9 +40,6 @@ extern "C" {
 
 extern "C" struct netif * deviceInterface_getNetif(void)
 {
-    // Public lwIP lookup by interface name: the SDK registers the STA as
-    // "wl1" on both Wi-Fi backends. Callers must not hold the TCP/IP core
-    // lock here (this getter takes it, and lwIP core locks do not recurse).
     LOCK_TCPIP_CORE();
     struct netif * net_if = netif_find("wl1");
     UNLOCK_TCPIP_CORE();
@@ -56,7 +47,6 @@ extern "C" struct netif * deviceInterface_getNetif(void)
     return net_if;
 }
 
-// SDK scan wrapper for the Wi-Fi commissioning scan (file-local).
 static int wifi_start_scan(const uint8_t * ssid, uint32_t length)
 {
     wifi_mgmr_scan_params_t config;
@@ -101,12 +91,7 @@ auto converter = [](const wifi_mgmr_scan_item_t & raw) -> WiFiScanResponse {
     return item;
 };
 
-// lwIP-side IP notification safety net (kGotIpv6Address / kGotIpAddress
-// ChipDeviceEvents); defined at the bottom of this file, registered below.
 extern "C" void matter_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason, const netif_ext_callback_args_t * args);
-
-// SDK-async-event -> ChipDeviceEvent adapter; defined at the bottom of this
-// file, subscribed on the EV_WIFI filter during driver init.
 extern "C" void wifi_event_handler(async_input_event_t ev, void * priv);
 
 static netif_ext_callback_t sMatterNetifExtCallback;
@@ -117,15 +102,8 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
     mpConnectCallback      = nullptr;
     mpStatusChangeCallback = networkStatusChangeCallback;
 
-    // The platform owns the registration of its own SDK-event adapter: the
-    // EV_WIFI filter feeds wifi_event_handler below. The examples'
-    // matter_wifi.c adds the manager auto-reconnect enabler on the same
-    // filter.
     async_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
 
-    // The lwIP core is up at this point (SDK SYSINIT). Register the netif
-    // notification so address changes that bypass the SDK async events are
-    // still reported to the Matter event loop.
     struct netif * staNetif = deviceInterface_getNetif();
     LOCK_TCPIP_CORE();
     if (staNetif != nullptr)
@@ -170,9 +148,6 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
     }
     netif_add_ext_callback(&sMatterNetifExtCallback, matter_netif_ext_callback);
 
-    // The station may have completed DHCP/RA before this registration (SDK
-    // SYSINIT with saved credentials): replay the current address state so
-    // the connectivity state machine starts from reality.
     if (staNetif != NULL)
     {
         if (!ip4_addr_isany(netif_ip4_addr(staNetif)) && !ip4_addr_isany(netif_ip4_gw(staNetif)))
@@ -197,8 +172,6 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
     }
     UNLOCK_TCPIP_CORE();
 
-    // Saved-network storage is a product decision (see
-    // bflb_matter_wifi_saved_network_load in NetworkCommissioningDriver.h).
     if (bflb_matter_wifi_saved_network_load(mSavedNetwork.ssid, &mSavedNetwork.ssidLen, mSavedNetwork.credentials,
                                             &mSavedNetwork.credentialsLen) != 0)
     {
@@ -219,9 +192,6 @@ CHIP_ERROR BflbWiFiDriver::CommitConfiguration()
 {
     ChipLogProgress(NetworkProvisioning, "BflbWiFiDriver::CommitConfiguration");
 
-    // Storage backend is a product decision (see the
-    // bflb_matter_wifi_saved_network_* hooks in NetworkCommissioningDriver.h):
-    // committing an empty SSID removes the saved network.
     if (mStagingNetwork.ssidLen == 0)
     {
         VerifyOrReturnError(bflb_matter_wifi_saved_network_delete() == 0, CHIP_ERROR_PERSISTED_STORAGE_FAILED);
@@ -291,11 +261,6 @@ Status BflbWiFiDriver::ReorderNetwork(ByteSpan networkId, uint8_t index, Mutable
 
 CHIP_ERROR BflbWiFiDriver::ConnectWiFiNetwork(const char * ssid, uint8_t ssidLen, const char * key, uint8_t keyLen)
 {
-    // Called both by ConnectNetwork (commissioning) and
-    // ConnectivityManagerImpl::ConnectProvisionedWiFiNetwork
-    // (auto-reconnect): skip the connect request when the station is
-    // already associated with this network, the SDK auto-reconnect owns
-    // such a link and a new attempt would only bounce it.
     if (IsConnectedTo(ssid, ssidLen))
     {
         ChipLogProgress(NetworkProvisioning, "Already connected to SSID, skipping connect");
@@ -365,10 +330,6 @@ void BflbWiFiDriver::ConnectNetwork(ByteSpan networkId, ConnectCallback * callba
     VerifyOrExit(mpConnectCallback == nullptr, networkingStatus = Status::kUnknownError);
     ChipLogProgress(NetworkProvisioning, "BL NetworkCommissioningDelegate: SSID: %s", NullTerminated(networkId).c_str());
 
-    // Skip the connect request when the station is already associated with
-    // this network: the SDK auto-reconnect owns such a link and a new
-    // connect attempt would only bounce it. The callback is resolved here
-    // (ConnectWiFiNetwork cannot: no ConnectCallback flows through it).
     if (IsConnectedTo(mStagingNetwork.ssid, mStagingNetwork.ssidLen))
     {
         ChipLogProgress(NetworkProvisioning, "Already connected to SSID, skipping connect");
@@ -615,9 +576,6 @@ void NetworkEventHandler(const ChipDeviceEvent * event, intptr_t arg)
     }
 }
 
-// Matter notification netif callback: watches IP address changes and
-// posts kGotIpv6Address / kGotIpAddress ChipDeviceEvents. Registered by
-// BflbWiFiDriver::Init.
 extern "C" void matter_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason,
                                           const netif_ext_callback_args_t * args)
 {
@@ -658,12 +616,6 @@ extern "C" void matter_netif_ext_callback(struct netif * nif, netif_nsc_reason_t
 
 extern "C" void wifi_event_handler(async_input_event_t ev, void * priv)
 {
-    // Bridge only the SDK Wi-Fi events Matter consumes into the Matter
-    // event loop; registered on the EV_WIFI filter by BflbWiFiDriver::Init.
-    // IP-address notifications arrive via the lwIP netif callback
-    // (matter_netif_ext_callback, which reflects the actual netif state and
-    // also covers static addressing). Manager auto-reconnect is enabled by
-    // the SDK Matter examples.
     ChipDeviceEvent event;
     (void) priv;
 

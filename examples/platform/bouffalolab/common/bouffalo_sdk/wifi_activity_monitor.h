@@ -1,8 +1,3 @@
-/*
- *    Copyright (c) 2026 Bouffalo Lab.
- *    SPDX-License-Identifier: Apache-2.0
- */
-
 #pragma once
 
 #include <atomic>

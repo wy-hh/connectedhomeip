@@ -183,8 +183,6 @@ CHIP_ERROR ConnectivityManagerImpl::ConnectProvisionedWiFiNetwork(void)
     uint8_t ssidLen               = 0;
     uint8_t pskLen                = 0;
 
-    // Stored credentials come from the product storage hooks, like every
-    // other credentials consumer (not from the KV store directly).
     if (NetworkCommissioning::bflb_matter_wifi_saved_network_load(ssid, &ssidLen, psk, &pskLen) != 0)
     {
         return CHIP_ERROR_INCORRECT_STATE;

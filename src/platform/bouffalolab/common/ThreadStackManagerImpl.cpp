@@ -70,12 +70,6 @@ void ThreadStackManagerImpl::FactoryResetThreadStack(void)
 } // namespace DeviceLayer
 } // namespace chip
 
-// The OpenThread port glue below implements CHIP's task ownership of the OT
-// stack: CHIP drives the OT task (GenericThreadStackManagerImpl_FreeRTOS)
-// and provides the lock/event plumbing the SDK openthread_port expects. The
-// 15.4 radio and platform-driver bring-up live in the SDK SYSINIT flow
-// (components/wireless/thread/openthread_port, ot_port_sysinit).
-
 using namespace ::chip::DeviceLayer;
 
 extern "C" ot_system_event_t otrGetNotifyEvent(void);

@@ -72,9 +72,6 @@ extern "C" int START_ENTRY(void)
     ChipLogError(NotSpecified, "Starting OS Scheduler failed");
     appError(0);
 #else
-    // SYSINIT starts the FreeRTOS scheduler before main() and the app task
-    // runs on its own from here, so park the main task forever.
-    ChipLogProgress(NotSpecified, "OS Scheduler already running (SYSINIT)");
     vTaskSuspend(NULL);
 #endif
 

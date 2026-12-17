@@ -15,19 +15,6 @@
  *    limitations under the License.
  */
 
-/**
- * BflbConfig backend on raw littlefs for the bl_iot_sdk targets
- * (BL602/BL702/BL702L; the bl_iot_sdk has no lfs_kv component).
- *
- * The platform mounts littlefs itself via lfs_xip_init() and stores every
- * key as a file under its own "/_blcfg_" namespace directory ('/' mapped to
- * '_'). The factory-reset pending flag is a root-level file, outside the
- * wiped namespace directory: written before the wipe, an interrupted reset
- * resumes from Init() on the next boot.
- *
- * The bouffalo_sdk targets (BFLB) use the lfs_kv backend in
- * common/bouffalo_sdk/BflbConfig_littlefs.cpp.
- */
 
 #include <platform/internal/CHIPDeviceLayerInternal.h>
 
@@ -87,9 +74,6 @@ static inline char * blcfg_convert_key(const char * pKey, const char * pNameSpac
     return pName;
 }
 
-// Wipe every key in the namespace directory, then remove the root-level
-// pending flag. The flag is written before the wipe, so an interrupted
-// reset resumes from BflbConfig::Init on the next boot.
 static CHIP_ERROR blcfg_do_factory_reset(void)
 {
     CHIP_ERROR err = CHIP_NO_ERROR;

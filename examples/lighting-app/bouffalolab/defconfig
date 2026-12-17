@@ -18,7 +18,6 @@ CONFIG_CONSOLE_UART_BAUDRATE                = 2000000
 CONFIG_NO_SHORT_ENUMS                       = y
 CONFIG_STDATOMIC                            = y
 CONFIG_MM_ENABLE_MIN_FREE_TRACKING          = y
-# Kconfig symbol: builds the SDK Matter MFD component
 CONFIG_MATTER                               = y
 
 CONFIG_MBEDTLS                             = y

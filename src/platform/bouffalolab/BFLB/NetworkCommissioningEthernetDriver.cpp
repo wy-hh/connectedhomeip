@@ -35,17 +35,10 @@ extern "C" struct netif * deviceInterface_getNetif(void)
     return netif_default;
 }
 
-// The BSP lwip_emac_start reads the factory MAC through
-// mfg_media_read_macaddr_with_lock(). Wi-Fi-less builds used to lack that
-// symbol (a stub was provided here); SDK 2.3.40+ ships the real efuse-reading
-// implementation in the std driver library, so no local fallback is needed.
-
 namespace chip {
 namespace DeviceLayer {
 namespace NetworkCommissioning {
 
-// Connectivity bridge for the Ethernet netif: feed link/status/address
-// changes into the Matter connectivity manager.
 void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason, const netif_ext_callback_args_t * args)
 {
     if (nif != deviceInterface_getNetif())
@@ -67,8 +60,7 @@ CHIP_ERROR BflbEthernetDriver::Init(BaseDriver::NetworkStatusChangeCallback * ne
 
     LOCK_TCPIP_CORE();
     netif_add_ext_callback(&netifExtCallback, network_netif_ext_callback);
-    // The EMAC netif init hook sets its Ethernet/IGMP/MLD6 flags and IPv6
-    // output function. Complete IPv6 setup only if it is not already active.
+
     bool restartNd6 = false;
     if (ip6_addr_isany(netif_ip6_addr(netif, 0)))
     {

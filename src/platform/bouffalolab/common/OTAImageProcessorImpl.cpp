@@ -19,7 +19,6 @@
 #include <app/clusters/ota-requestor/OTARequestorInterface.h>
 #include <lib/support/StringBuilder.h>
 
-
 extern "C" {
 #if CHIP_DEVICE_LAYER_TARGET_BFLB
 #include <bflb_ota.h>
@@ -230,9 +229,6 @@ void OTAImageProcessorImpl::HandleApply(intptr_t context)
     TEMPORARY_RETURN_IGNORED DeviceLayer::SystemLayer().StartTimer(
         System::Clock::Seconds32(OTA_AUTO_REBOOT_DELAY),
         [](Layer *, void *) {
-            // The reboot decision belongs to the application layer: request
-            // it through the platform event (handled by the example
-            // ChipEventHandler -> bl_sys_reset_por()).
             ChipLogProgress(SoftwareUpdate, "Reboot requested (OTA apply done)");
             chip::DeviceLayer::ChipDeviceEvent event;
             memset(&event, 0, sizeof(event));
