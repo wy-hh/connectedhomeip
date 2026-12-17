@@ -82,7 +82,10 @@ auto converter = [](const wifi_mgmr_scan_item_t & raw) -> WiFiScanResponse {
                 ? raw.ssid_len
                 : chip::DeviceLayer::Internal::kMaxWiFiSSIDLength;
     item.channel         = raw.channel;
-    item.wiFiBand        = chip::DeviceLayer::NetworkCommissioning::WiFiBand::k2g4;
+    // The scan item carries no band field: 2.4 GHz channels are 1-14 and
+    // anything above is 5 GHz, which only BL618DG reports (WIFI6_HAS_5G).
+    item.wiFiBand        = raw.channel > 14 ? chip::DeviceLayer::NetworkCommissioning::WiFiBand::k5g
+                                            : chip::DeviceLayer::NetworkCommissioning::WiFiBand::k2g4;
     item.signal.type     = WirelessSignalType::kdBm;
     item.signal.strength = raw.rssi;
     memcpy(item.ssid, raw.ssid, item.ssidLen);

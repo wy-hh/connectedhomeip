@@ -1,5 +1,5 @@
 /*
- *    Copyright (c) 2022 Project CHIP Authors
+ *    Copyright (c) 2026 Project CHIP Authors
  *    All rights reserved.
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,29 +13,6 @@
  *    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *    See the License for the specific language governing permissions and
  *    limitations under the License.
- */
-
-/**
- * BflbConfig backend on the bouffalo_sdk lfs_kv store (littlefs over the
- * PSM partition), for the BFLB targets.
- *
- * The mount and the namespace directory are owned by the Bouffalo SDK
- * SYSINIT flow (components/fs/littlefs, lfs_kv record). For this build the
- * LFS_KV_NAMESPACE is redefined to the legacy "/_blcfg_" (bflb_matter.cmake)
- * and every config key is pre-mapped ('/' -> '_') before it reaches the
- * lfs_kv API, so the on-flash names stay byte-identical to previous firmware
- * releases (the lfs_kv '/' escaping alone would orphan the provisioned
- * state after an OTA). One known boundary: a key containing a literal '}'
- * cannot round-trip (lfs_kv always escapes '}'), which in practice only
- * affects the optional g/nim/@<base85> key family.
- *
- * The factory-reset pending flag lives at the PSM root, outside the wiped
- * namespace, and is written/removed with raw littlefs calls through
- * lfs_kv_fs() (the lfs_kv API only reaches its own namespace): an
- * interrupted wipe resumes from Init() on the next boot.
- *
- * The bl_iot_sdk targets (BL602/BL702/BL702L) use their own backend in
- * common/iot_sdk/BflbConfig_littlefs.cpp.
  */
 
 #include <platform/internal/CHIPDeviceLayerInternal.h>
@@ -61,10 +38,6 @@ CHIP_ERROR blcfg_kv_err(lfs_kv_err_t ret)
     return (ret == LFS_KV_OK) ? CHIP_NO_ERROR : CHIP_ERROR_PERSISTED_STORAGE_FAILED;
 }
 
-// Map a config key into the lfs_kv key space: '/' maps to '_' so the
-// resulting file name matches the legacy BflbConfig construction exactly
-// (lfs_kv would escape '/' differently). Returns false when the key does
-// not fit the SDK key buffer.
 bool blcfg_kv_key(const char * key, char(&buf)[LFS_KV_KEY_MAX])
 {
     const size_t len = strlen(key);
@@ -83,16 +56,11 @@ bool blcfg_kv_key(const char * key, char(&buf)[LFS_KV_KEY_MAX])
     return true;
 }
 
-// Root path of the factory-reset pending flag (outside the KV namespace, so
-// a namespace wipe cannot consume it mid-wipe).
 void blcfg_flag_path(char(&buf)[LFS_KV_KEY_MAX])
 {
     snprintf(buf, sizeof(buf), "/%s", BflbConfig::kBLKey_factoryResetFlag);
 }
 
-// Wipe every key in the KV namespace, then remove the root-level pending
-// flag. The flag is written before the wipe, so an interrupted reset
-// resumes from BflbConfig::Init on the next boot.
 CHIP_ERROR blcfg_do_factory_reset(lfs_t * fs)
 {
     ReturnLogErrorOnFailure(blcfg_kv_err(lfs_kv_clear()));
@@ -109,9 +77,6 @@ CHIP_ERROR blcfg_do_factory_reset(lfs_t * fs)
 
 void BflbConfig::Init(void)
 {
-    // The mount and the namespace directory are owned by SDK SYSINIT (the
-    // lfs_kv record; LFS_KV_NAMESPACE is "/_blcfg_" for the Matter build).
-    // Resume an interrupted factory reset from the root-level flag here.
     CHIP_ERROR err = CHIP_NO_ERROR;
     lfs_t * fs     = lfs_kv_fs();
     VerifyOrExit(fs != nullptr, err = CHIP_ERROR_PERSISTED_STORAGE_FAILED);
@@ -236,7 +201,6 @@ CHIP_ERROR BflbConfig::WriteConfigValueBin(const char * key, const uint8_t * dat
 
 CHIP_ERROR BflbConfig::ClearConfigValue(const char * key)
 {
-    // lfs_kv_del is idempotent (missing key: LFS_KV_OK).
     char kv_key[LFS_KV_KEY_MAX];
     VerifyOrReturnError(blcfg_kv_key(key, kv_key), CHIP_ERROR_INVALID_ARGUMENT);
 
@@ -245,9 +209,6 @@ CHIP_ERROR BflbConfig::ClearConfigValue(const char * key)
 
 CHIP_ERROR BflbConfig::FactoryResetConfig(void)
 {
-    // Mark the reset as pending first (root-level file, outside the wiped
-    // namespace) so an interrupted wipe resumes on the next boot (see Init),
-    // then clear the whole KV namespace.
     static const char reset_key_value[] = "pending";
 
     lfs_t * fs = lfs_kv_fs();
