@@ -74,7 +74,7 @@ static_library("BFLB") {
   if (bouffalo_sdk_component_easyflash_enabled) {
     sources += [ "../common/BflbConfig.cpp" ]
   } else {
-    sources += [ "../common/bouffalo_sdk/BflbConfig_littlefs.cpp" ]
+    sources += [ "BflbConfig_lfskv.cpp" ]
   }
 
   deps = [
