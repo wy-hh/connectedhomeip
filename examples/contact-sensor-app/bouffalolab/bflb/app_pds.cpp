@@ -45,20 +45,7 @@
 
 #include "app_pds.h"
 #include <plat.h>
-extern "C" {
-#include <lwip/def.h>
-#include <lwip/ip_addr.h>
-#include <lwip/pbuf.h>
-#include <lwip/prot/ethernet.h>
-#include <lwip/prot/ip.h>
-#include <lwip/prot/ip4.h>
-#include <lwip/prot/ip6.h>
-#include <lwip/prot/udp.h>
-#include <wifi_pkt_hooks.h>
-}
-
-extern "C" void bflb_connectivity_manager_set_endpoint_queue_filter(void);
-
+#include <wifi_activity_monitor.h>
 extern "C" {
 #if defined(BL616CL)
 #include <bl616cl_glb.h>
@@ -99,9 +86,6 @@ namespace {
 constexpr uint8_t kActiveDtim              = 1;
 constexpr uint8_t kIdleDtim                = 10;
 constexpr uint32_t kDtimActivityDurationMs = 3000;
-constexpr uint16_t kMdnsPort               = 5353;
-constexpr ip_addr_t kMdnsIpv4Address       = IPADDR4_INIT_BYTES(224, 0, 0, 251);
-constexpr ip_addr_t kMdnsIpv6Address       = IPADDR6_INIT_HOST(0xFF020000, 0, 0, 0xFB);
 uint8_t sCurrentDtim                       = 0;
 std::atomic<uint32_t> sDtimHoldMask{ APP_DTIM_HOLD_STARTUP };
 std::atomic<uint32_t> sDtimUnicastDeadline{ 0 };
@@ -118,53 +102,25 @@ bool DeadlineActive(uint32_t now, uint32_t deadline)
 {
     return deadline != 0 && static_cast<int32_t>(deadline - now) > 0;
 }
-bool IsMdnsPacket(const struct pbuf * packet, uint16_t etherType)
+
+// Single app-side owner of the SDK Wi-Fi transmit hook and the Matter UDP
+// endpoint queue filter; both report packet activity for the DTIM hold
+// logic. The instance must outlive the installed hooks.
+chip::app::Bflb::WifiActivityMonitor sWifiActivityMonitor;
+
+void DtimActivityCallback(chip::app::Bflb::WifiActivityMonitor::Activity activity, void * context)
 {
-    constexpr u16_t kIpHeaderOffset = sizeof(struct eth_hdr);
-    struct udp_hdr udpHeader;
-
-    if (etherType == ETHTYPE_IP)
+    (void) context;
+    switch (activity)
     {
-        struct ip_hdr ipHeader;
-        if (pbuf_copy_partial(packet, &ipHeader, sizeof(ipHeader), kIpHeaderOffset) != sizeof(ipHeader) || IPH_V(&ipHeader) != 4 ||
-            IPH_PROTO(&ipHeader) != IP_PROTO_UDP)
-        {
-            return false;
-        }
-
-        const u8_t ipHeaderLength = IPH_HL_BYTES(&ipHeader);
-        if (ipHeaderLength < sizeof(struct ip_hdr) || ipHeaderLength > IP_HLEN_MAX ||
-            pbuf_copy_partial(packet, &udpHeader, sizeof(udpHeader), kIpHeaderOffset + ipHeaderLength) != sizeof(udpHeader))
-        {
-            return false;
-        }
-
-        return ip4_addr_cmp(&ipHeader.dest, ip_2_ip4(&kMdnsIpv4Address)) && lwip_ntohs(udpHeader.dest) == kMdnsPort;
+    case chip::app::Bflb::WifiActivityMonitor::Activity::kUnicast:
+        app_dtim_activity_notify(APP_DTIM_ACTIVITY_UNICAST);
+        break;
+    case chip::app::Bflb::WifiActivityMonitor::Activity::kMdns:
+        app_dtim_activity_notify(APP_DTIM_ACTIVITY_MDNS);
+        break;
     }
-
-    if (etherType == ETHTYPE_IPV6)
-    {
-        struct ip6_hdr ipHeader;
-        if (pbuf_copy_partial(packet, &ipHeader, sizeof(ipHeader), kIpHeaderOffset) != sizeof(ipHeader) || IP6H_V(&ipHeader) != 6 ||
-            IP6H_NEXTH(&ipHeader) != IP6_NEXTH_UDP ||
-            pbuf_copy_partial(packet, &udpHeader, sizeof(udpHeader), kIpHeaderOffset + sizeof(ipHeader)) != sizeof(udpHeader))
-        {
-            return false;
-        }
-
-        return ip6_addr_cmp_packed(ip_2_ip6(&kMdnsIpv6Address), &ipHeader.dest, IP6_NO_ZONE) &&
-            lwip_ntohs(udpHeader.dest) == kMdnsPort;
-    }
-
-    return false;
 }
-
-bool IsUnicastDestination(const struct eth_addr & destination)
-{
-    return (destination.addr[0] & 0x01U) == 0;
-}
-
-extern "C" void * app_dtim_wifi_output_hook(bool isSta, void * packet, void * arg);
 
 void InstallNetworkActivityHooks(void)
 {
@@ -173,8 +129,10 @@ void InstallNetworkActivityHooks(void)
         return;
     }
 
-    bflb_connectivity_manager_set_endpoint_queue_filter();
-    bl_pkt_eth_output_hook_register(app_dtim_wifi_output_hook, nullptr);
+    if (!sWifiActivityMonitor.Start(DtimActivityCallback, nullptr))
+    {
+        return;
+    }
     sNetworkHooksInstalled = true;
 }
 
@@ -219,35 +177,6 @@ void UpdateActivityDeadline(uint8_t kind, uint32_t now)
            !deadline->compare_exchange_weak(currentDeadline, requestedDeadline, std::memory_order_acq_rel))
     {
     }
-}
-
-extern "C" void * app_dtim_wifi_output_hook(bool isSta, void * packet, void * arg)
-{
-    (void) isSta;
-    (void) arg;
-
-    const struct pbuf * packetBuffer = static_cast<const struct pbuf *>(packet);
-    struct eth_hdr header;
-    if (packetBuffer == nullptr || pbuf_copy_partial(packetBuffer, &header, sizeof(header), 0) != sizeof(header))
-    {
-        return packet;
-    }
-
-    const uint16_t etherType = lwip_ntohs(header.type);
-    if (etherType != ETHTYPE_IP && etherType != ETHTYPE_IPV6)
-    {
-        return packet;
-    }
-
-    if (IsMdnsPacket(packetBuffer, etherType))
-    {
-        app_dtim_activity_notify(APP_DTIM_ACTIVITY_MDNS);
-    }
-    else if (IsUnicastDestination(header.dest))
-    {
-        app_dtim_activity_notify(APP_DTIM_ACTIVITY_UNICAST);
-    }
-    return packet;
 }
 
 void SetDtim(uint8_t dtim)
