@@ -18,7 +18,7 @@
 
 #pragma once
 
-#if defined(CONFIG_USE_LOCAL_STORAGE) && !defined(BOUFFALOLAB_CHIP_TOOL_CONTROLLER)
+#ifdef CONFIG_USE_LOCAL_STORAGE
 #include <controller/ExamplePersistentStorage.h>
 #endif // CONFIG_USE_LOCAL_STORAGE
 

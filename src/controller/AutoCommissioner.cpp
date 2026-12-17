@@ -1066,7 +1066,7 @@ CHIP_ERROR AutoCommissioner::CommissioningStepFinished(CHIP_ERROR err, Commissio
                 {
                     ChipLogError(Controller,
                                  "Device advertised PQC device attestation, but the commissioner could not negotiate PAI and "
-                                 "DAC certificate request profiles (PAI bitmap: 0x%" PRIx32 ", DAC bitmap: 0x%" PRIx32
+                                 "DAC certificate request profiles (PAI bitmap: 0x%lx, DAC bitmap: 0x%lx"
                                  "). Falling back to Matter legacy device attestation.",
                                   static_cast<unsigned long>(mDeviceCommissioningInfo.paiSupportedAttestationProfiles.Raw()),
                                   static_cast<unsigned long>(mDeviceCommissioningInfo.dacSupportedAttestationProfiles.Raw()));
