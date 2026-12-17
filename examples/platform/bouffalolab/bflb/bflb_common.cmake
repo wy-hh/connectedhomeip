@@ -246,6 +246,27 @@ macro(bflb_gn_args_setup APP_BFLB_DIR)
   string(REGEX REPLACE "gcc(-.*)?$" "" _bflb_gn_cross_compile "${_bflb_cc_name}")
   bflb_print_toolchain("${_bflb_gn_cross_compile}")
   matter_add_gn_arg_string("cross_compile" "${_bflb_gn_cross_compile}")
+
+  # Mirror the SDK ISA/ABI (BFLB_RISCV_ARCH_FLAGS from the SDK toolchain
+  # cmake) into the GN build: libchip objects are linked against SDK objects,
+  # and an ABI mismatch (e.g. ilp32f default vs the ilp32d the bl618dg AP
+  # requires) crashes at boot with no console output.
+  set(_bflb_gn_riscv_arch "")
+  set(_bflb_gn_riscv_abi "")
+  foreach(_bflb_arch_flag ${BFLB_RISCV_ARCH_FLAGS})
+    if(_bflb_arch_flag MATCHES "^-march=(.+)$")
+      set(_bflb_gn_riscv_arch "${CMAKE_MATCH_1}")
+    elseif(_bflb_arch_flag MATCHES "^-mabi=(.+)$")
+      set(_bflb_gn_riscv_abi "${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  if(_bflb_gn_riscv_arch)
+    matter_add_gn_arg_string("riscv_arch" "${_bflb_gn_riscv_arch}")
+  endif()
+  if(_bflb_gn_riscv_abi)
+    matter_add_gn_arg_string("riscv_abi" "${_bflb_gn_riscv_abi}")
+  endif()
+
   matter_add_gn_arg_list("chip_project_config_include_dirs" "\"${APP_BFLB_DIR}\"")
 
   bflb_remove_lto()
