@@ -52,6 +52,13 @@ CONFIG_CHIP_ROTATING_DEVICE_ID ?= n
 CONFIG_CHIP_HEAP_MONITOR       ?= n
 CONFIG_COREDUMP                ?= n
 
+# Coredump on by default for bl618dg while its WiFi/BLE bring-up is being
+# debugged: the SDK crash handler saves the fault context for post-mortem
+# analysis (extract with the shell `coredump` command).
+ifeq ($(CHIP),bl618dg)
+CONFIG_COREDUMP                = y
+endif
+
 # bl618dg selects the board RF topology through the SDK coexistence Kconfig:
 # the SYSINIT WIRELESS record (platform_chip_bl618dg.c) then prepares the
 # combo path (2G PATH shared by Wi-Fi/BLE, 5G PATH via the board diplexer)
@@ -63,6 +70,12 @@ CONFIG_COEX_BOARD_TOPOLOGY_COMBO ?= n
 ifeq ($(CHIP),bl618dg)
 CONFIG_COEX                      = y
 CONFIG_COEX_BOARD_TOPOLOGY_COMBO = y
+# macsw must be the ACK-profile build on bl618dg (per SDK macsw_bare/wifi_sta)
+CONFIG_MACSW_ACK                 = y
+# bl618dg wifi6 memory budgets, per SDK wifi_sta bl618dg
+CONFIG_ROMAPI                    = n
+CONFIG_WRAM_FOR_AP_SIZE          = 0x50000
+CONFIG_RAM_FOR_AP_SIZE           = 0x50000
 endif
 
 # =============================================================================
@@ -100,6 +113,10 @@ cmake_definition += -DCONFIG_COREDUMP=${CONFIG_COREDUMP}
 cmake_definition += -DCONFIG_COEX=${CONFIG_COEX}
 ifeq ($(CHIP),bl618dg)
 cmake_definition += -DCONFIG_COEX_BOARD_TOPOLOGY_COMBO=${CONFIG_COEX_BOARD_TOPOLOGY_COMBO}
+cmake_definition += -DCONFIG_ROMAPI=${CONFIG_ROMAPI}
+cmake_definition += -DCONFIG_WRAM_FOR_AP_SIZE=${CONFIG_WRAM_FOR_AP_SIZE}
+cmake_definition += -DCONFIG_RAM_FOR_AP_SIZE=${CONFIG_RAM_FOR_AP_SIZE}
+cmake_definition += -DCONFIG_MACSW_ACK=${CONFIG_MACSW_ACK}
 endif
 
 # Flash the Matter partition table (PSM 64 KiB @0x3DF000, larger OTA slot);
