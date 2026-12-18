@@ -52,6 +52,19 @@ CONFIG_CHIP_ROTATING_DEVICE_ID ?= n
 CONFIG_CHIP_HEAP_MONITOR       ?= n
 CONFIG_COREDUMP                ?= n
 
+# bl618dg selects the board RF topology through the SDK coexistence Kconfig:
+# the SYSINIT WIRELESS record (platform_chip_bl618dg.c) then prepares the
+# combo path (2G PATH shared by Wi-Fi/BLE, 5G PATH via the board diplexer)
+# before main(). Combo is the bl618dgdk reference wiring; standalone wirings
+# (dual antenna / SPDT) switch CONFIG_COEX_BOARD_TOPOLOGY_* instead.
+CONFIG_COEX                      ?= n
+CONFIG_COEX_BOARD_TOPOLOGY_COMBO ?= n
+
+ifeq ($(CHIP),bl618dg)
+CONFIG_COEX                      = y
+CONFIG_COEX_BOARD_TOPOLOGY_COMBO = y
+endif
+
 # =============================================================================
 # cmake Definition
 # =============================================================================
@@ -82,6 +95,12 @@ cmake_definition += -DCONFIG_MFD=${CONFIG_MFD}
 cmake_definition += -DCONFIG_CHIP_ROTATING_DEVICE_ID=${CONFIG_CHIP_ROTATING_DEVICE_ID}
 cmake_definition += -DCONFIG_CHIP_HEAP_MONITOR=${CONFIG_CHIP_HEAP_MONITOR}
 cmake_definition += -DCONFIG_COREDUMP=${CONFIG_COREDUMP}
+
+# Board RF topology (bl618dg; the topology symbol only exists for bl618dg)
+cmake_definition += -DCONFIG_COEX=${CONFIG_COEX}
+ifeq ($(CHIP),bl618dg)
+cmake_definition += -DCONFIG_COEX_BOARD_TOPOLOGY_COMBO=${CONFIG_COEX_BOARD_TOPOLOGY_COMBO}
+endif
 
 # Flash the Matter partition table (PSM 64 KiB @0x3DF000, larger OTA slot);
 # without it the SDK board default (PSM 32 KiB) is used and the KV store
