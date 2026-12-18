@@ -56,12 +56,17 @@ ifneq ($(filter y,$(CONFIG_WIFI) $(CONFIG_THREAD)),)
   CONFIG_BLUETOOTH                         = y
   ifeq ($(CHIP),bl616)
     CONFIG_BTBLECONTROLLER_LIB             = ble1m0s1bredr0
+    # bl616 tolerates the BLE host in dynamic RAM (saves static RAM)
+    CONFIG_BLE_USING_DYNAMIC_RAM           = 1
   else ifeq ($(CHIP),bl618dg)
     CONFIG_BTBLECONTROLLER_LIB             = ble1m0s1bredr0
+    # bl618dg requires the SDK default (static RAM); dynamic RAM kills the
+    # BLE radio (host alive, but advertisements never reach the air)
+    CONFIG_BLE_USING_DYNAMIC_RAM           = 0
   else
     CONFIG_BTBLECONTROLLER_LIB             = m2s1
+    CONFIG_BLE_USING_DYNAMIC_RAM           = 1
   endif
-  CONFIG_BLE_USING_DYNAMIC_RAM             = 1
   CONFIG_BLE_USE_MAC2                      = n
   CONFIG_BT_OAD_SERVER                     = n
   CONFIG_BT_STACK_CLI                      = n
