@@ -268,6 +268,7 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
             PlatformMgr().PostEventOrDie(&event);
         }
 
+#if LWIP_IPV6
         for (int i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
         {
             if (!ip6_addr_islinklocal(netif_ip6_addr(staNetif, i)) && ip6_addr_ispreferred(netif_ip6_addr_state(staNetif, i)))
@@ -279,6 +280,7 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
                 break;
             }
         }
+#endif /* LWIP_IPV6 */
     }
     UNLOCK_TCPIP_CORE();
 
@@ -995,6 +997,7 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
 
     memset(&event, 0, sizeof(ChipDeviceEvent));
 
+#if LWIP_IPV6
     if (((LWIP_NSC_IPV6_ADDR_STATE_CHANGED | LWIP_NSC_IPV6_SET) & reason) && args)
     {
         const uint8_t addrIndex = args->ipv6_addr_state_changed.addr_index;
@@ -1015,6 +1018,7 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
             PlatformMgr().PostEventOrDie(&event);
         }
     }
+#endif /* LWIP_IPV6 */
 
     if ((LWIP_NSC_IPV4_SETTINGS_CHANGED & reason) && args)
     {

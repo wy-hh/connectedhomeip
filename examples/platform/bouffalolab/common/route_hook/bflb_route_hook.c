@@ -1,6 +1,12 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* IPv6-off builds have no routes to track: the RA/MLD/raw-ICMP6 machinery
+ * below is IPv6-only. lwip/opt.h is pulled in first so the lwipopts-derived
+ * LWIP_IPV6 is visible to this gate. */
+#include <lwip/opt.h>
+#if LWIP_IPV6
+
 #include "lwip/icmp6.h"
 #include "lwip/mld6.h"
 #include "lwip/netif.h"
@@ -218,3 +224,15 @@ exit:
 
     return ret;
 }
+
+#else /* !LWIP_IPV6 */
+
+#include "bflb_route_hook.h"
+
+int8_t bflb_route_hook_init(void)
+{
+    /* Nothing to track without IPv6. */
+    return 0;
+}
+
+#endif /* LWIP_IPV6 */
