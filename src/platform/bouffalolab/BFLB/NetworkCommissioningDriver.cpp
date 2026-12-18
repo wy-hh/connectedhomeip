@@ -44,14 +44,6 @@ extern "C" {
 #include <wifi_mgmr_ext.h>
 #include <async_event.h>
 #else
-/* The WiFi6 wifi_mgmr.h evaluates CONFIG_COMPAT_V2 with the Zephyr-style
- * IS_ENABLED() macro, which nothing in this standalone build defines.
- * Provide the autoconf-style evaluation (the Kconfig value is either 1 or
- * absent) instead of the previous unconditional #undef, which broke the
- * header's #if checks. */
-#ifndef IS_ENABLED
-#define IS_ENABLED(a) ((a) == 1)
-#endif
 #include <wifi_mgmr.h>
 #include <wifi_mgmr_ext.h>
 #include <async_event.h>
@@ -268,7 +260,6 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
             PlatformMgr().PostEventOrDie(&event);
         }
 
-#if LWIP_IPV6
         for (int i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
         {
             if (!ip6_addr_islinklocal(netif_ip6_addr(staNetif, i)) && ip6_addr_ispreferred(netif_ip6_addr_state(staNetif, i)))
@@ -280,7 +271,6 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
                 break;
             }
         }
-#endif /* LWIP_IPV6 */
     }
     UNLOCK_TCPIP_CORE();
 
@@ -997,7 +987,6 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
 
     memset(&event, 0, sizeof(ChipDeviceEvent));
 
-#if LWIP_IPV6
     if (((LWIP_NSC_IPV6_ADDR_STATE_CHANGED | LWIP_NSC_IPV6_SET) & reason) && args)
     {
         const uint8_t addrIndex = args->ipv6_addr_state_changed.addr_index;
@@ -1018,7 +1007,6 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
             PlatformMgr().PostEventOrDie(&event);
         }
     }
-#endif /* LWIP_IPV6 */
 
     if ((LWIP_NSC_IPV4_SETTINGS_CHANGED & reason) && args)
     {

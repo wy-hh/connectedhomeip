@@ -29,14 +29,6 @@ extern "C" {
 #include <bl60x_fw_api.h>
 #include <wifi_mgmr.h>
 #else
-/* The WiFi6 wifi_mgmr.h evaluates CONFIG_COMPAT_V2 with the Zephyr-style
- * IS_ENABLED() macro, which nothing in this standalone build defines.
- * Provide the autoconf-style evaluation (the Kconfig value is either 1 or
- * absent) instead of the previous unconditional #undef, which broke the
- * header's #if checks. */
-#ifndef IS_ENABLED
-#define IS_ENABLED(a) ((a) == 1)
-#endif
 #include <wifi_mgmr_ext.h>
 #endif
 #endif
