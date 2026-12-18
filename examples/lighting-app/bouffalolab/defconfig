@@ -75,7 +75,12 @@ endif
 ifeq ($(CONFIG_WIFI),y)
   CONFIG_WIFI6                             = y
   CONFIG_MACSW_SELECT                       = default
-  CONFIG_WL80211                          ?= y
+  # bl618dg uses the fhost WiFi6 integration; the other chips use wl80211.
+  ifeq ($(CHIP),bl618dg)
+    CONFIG_WL80211                          = n
+  else
+    CONFIG_WL80211                         ?= y
+  endif
   ifeq ($(CONFIG_WL80211),y)
     CONFIG_FHOST                            = n
     CONFIG_BL_WPA_SUPPLICANT               = y
