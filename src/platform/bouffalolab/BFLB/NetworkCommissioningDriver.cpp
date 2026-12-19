@@ -171,6 +171,56 @@ extern "C" void wifi_event_handler(async_input_event_t ev, void * priv);
 #endif
 
 static netif_ext_callback_t sMatterNetifExtCallback;
+
+// Wire the lwIP-side IP features (IGMP, IPv6 link-local + stateless DHCPv6)
+// onto the station netif. Idempotent. Called from the netif ext callback on
+// up/link-up transitions - NOT from driver init: init-time igmp_start() /
+// nd6_restart_netif() schedule randomized TX timers that fire while the
+// macsw vif_add confirmation is still in flight, and fhost_tx_req_do()
+// dereferences the not-yet-assigned fhost_vif->mac_vif (boot crash in the
+// tcpip thread). Association implies the macsw vif is registered, so the
+// transitions owned by the callback cannot race with it.
+static void EnsureWifiNetifIpWiring(struct netif * staNetif)
+{
+    if (!(staNetif->flags & NETIF_FLAG_IGMP))
+    {
+        // Some SDK backends do not enable IGMP in their netif init hook.
+        staNetif->flags |= NETIF_FLAG_IGMP;
+        const err_t error = igmp_start(staNetif);
+        if (error != ERR_OK)
+        {
+            staNetif->flags &= ~NETIF_FLAG_IGMP;
+            ChipLogError(DeviceLayer, "Failed to start IGMP: %d", error);
+        }
+    }
+
+    staNetif->flags |= NETIF_FLAG_MLD6 | NETIF_FLAG_ETHERNET;
+    staNetif->output_ip6 = ethip6_output;
+
+    bool restartNd6 = false;
+    if (ip6_addr_isany(netif_ip6_addr(staNetif, 0)))
+    {
+        netif_create_ip6_linklocal_address(staNetif, 1);
+        restartNd6 = true;
+    }
+
+    if (!staNetif->ip6_autoconfig_enabled)
+    {
+        netif_set_ip6_autoconfig_enabled(staNetif, 1);
+        restartNd6 = true;
+    }
+
+    if (restartNd6)
+    {
+        const err_t error = dhcp6_enable_stateless(staNetif);
+        if (error != ERR_OK)
+        {
+            ChipLogError(DeviceLayer, "Failed to enable stateless DHCPv6: %d", error);
+        }
+        nd6_restart_netif(staNetif);
+    }
+}
+
 CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChangeCallback)
 {
 #if defined(BL602)
@@ -202,50 +252,25 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
 
     // The lwIP core is up at this point (SDK SYSINIT). Register the netif
     // notification so address changes that bypass the SDK async events are
-    // still reported to the Matter event loop.
+    // still reported to the Matter event loop. IGMP/IPv6 wiring moved into
+    // network_netif_ext_callback() (up/link-up transitions): poking the
+    // netif here scheduled randomized TX timers into the mac vif
+    // registration window and crashed the tcpip thread.
     struct netif * staNetif = deviceInterface_getNetif();
     LOCK_TCPIP_CORE();
+    netif_add_ext_callback(&sMatterNetifExtCallback, network_netif_ext_callback);
+
     if (staNetif != nullptr)
     {
-        if (!(staNetif->flags & NETIF_FLAG_IGMP))
+        // Fast path: the SDK SYSINIT may have associated before this
+        // registration, so the up/link-up transitions were missed.
+        // Association implies the macsw vif is registered, so wiring here
+        // cannot race with vif_add_cfm.
+        if (netif_is_up(staNetif) && (staNetif->flags & NETIF_FLAG_LINK_UP))
         {
-            // Some SDK backends do not enable IGMP in their netif init hook.
-            staNetif->flags |= NETIF_FLAG_IGMP;
-            const err_t error = igmp_start(staNetif);
-            if (error != ERR_OK)
-            {
-                staNetif->flags &= ~NETIF_FLAG_IGMP;
-                ChipLogError(DeviceLayer, "Failed to start IGMP: %d", error);
-            }
-        }
-
-        staNetif->flags |= NETIF_FLAG_MLD6 | NETIF_FLAG_ETHERNET;
-        staNetif->output_ip6 = ethip6_output;
-
-        bool restartNd6 = false;
-        if (ip6_addr_isany(netif_ip6_addr(staNetif, 0)))
-        {
-            netif_create_ip6_linklocal_address(staNetif, 1);
-            restartNd6 = true;
-        }
-
-        if (!staNetif->ip6_autoconfig_enabled)
-        {
-            netif_set_ip6_autoconfig_enabled(staNetif, 1);
-            restartNd6 = true;
-        }
-
-        if (restartNd6)
-        {
-            const err_t error = dhcp6_enable_stateless(staNetif);
-            if (error != ERR_OK)
-            {
-                ChipLogError(DeviceLayer, "Failed to enable stateless DHCPv6: %d", error);
-            }
-            nd6_restart_netif(staNetif);
+            EnsureWifiNetifIpWiring(staNetif);
         }
     }
-    netif_add_ext_callback(&sMatterNetifExtCallback, network_netif_ext_callback);
 
     // The station may have completed DHCP/RA before this registration (SDK
     // SYSINIT with saved credentials): replay the current address state so
@@ -986,6 +1011,20 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
     ChipDeviceEvent event;
 
     memset(&event, 0, sizeof(ChipDeviceEvent));
+
+    // Wire the IP stack features when the station interface becomes
+    // operational (first association and every re-association). At this
+    // point the macsw vif is registered, so igmp_start/nd6_restart cannot
+    // race with the vif registration window.
+    if ((LWIP_NSC_STATUS_CHANGED | LWIP_NSC_LINK_CHANGED) & reason)
+    {
+        // Only act when the interface is actually up AND linked: this is
+        // the first moment the macsw vif is guaranteed to be registered.
+        if (nif == deviceInterface_getNetif() && netif_is_up(nif) && netif_is_link_up(nif))
+        {
+            EnsureWifiNetifIpWiring(nif);
+        }
+    }
 
     if (((LWIP_NSC_IPV6_ADDR_STATE_CHANGED | LWIP_NSC_IPV6_SET) & reason) && args)
     {
