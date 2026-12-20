@@ -25,14 +25,9 @@
 #include <lwip/netif.h>
 #include <lwip/nd6.h>
 #include <lwip/tcpip.h>
+#include <lwip/netifapi.h>
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
-// Wi-Fi glue merged from wifi_mgmr_portable.c (see the definitions below the
-// includes): the STA netif accessor shared with the SDK Matter examples'
-// backbone/route hooks and the platform managers, plus the SDK scan wrapper.
-// The Wi-Fi backend is selected by the SDK build (CONFIG_FHOST /
-// CONFIG_WL80211, mutually exclusive); both backends ship the manager
-// headers below with the same API and event codes.
 #if defined(CONFIG_FHOST) && defined(CONFIG_WL80211)
 #error "CONFIG_FHOST and CONFIG_WL80211 are mutually exclusive"
 #endif
@@ -50,23 +45,30 @@ extern "C" {
 #endif
 }
 
+#if !defined(BL602) && !defined(CONFIG_FHOST)
+static struct netif * sNetifFindResult;
+static void wifi_netif_find_wl1_api(struct netif * netif)
+{
+    (void) netif;
+    sNetifFindResult = netif_find("wl1");
+}
+#endif
+
 extern "C" struct netif * deviceInterface_getNetif(void)
 {
 #if defined(BL602)
     return wifi_mgmr_sta_netif_get();
+#elif defined (CONFIG_FHOST)
+    return wifi_mgmr_netif_get(MGMR_VIF_STA);
+// #elif defined (CONFIG_WL80211)
+//     return wifi_mgmr_sta_netif_get();
 #else
-    // Public lwIP lookup by interface name: the SDK registers the STA as
-    // "wl1" on both Wi-Fi backends. Callers must not hold the TCP/IP core
-    // lock here (this getter takes it, and lwIP core locks do not recurse).
-    LOCK_TCPIP_CORE();
-    struct netif * net_if = netif_find("wl1");
-    UNLOCK_TCPIP_CORE();
-
-    return net_if;
+    sNetifFindResult = NULL;
+    netifapi_netif_common(NULL, wifi_netif_find_wl1_api, NULL);
+    return sNetifFindResult;
 #endif
 }
 
-// SDK scan wrapper for the Wi-Fi commissioning scan (file-local).
 #if !defined(BL602)
 static int wifi_start_scan(const uint8_t * ssid, uint32_t length)
 {
@@ -172,19 +174,10 @@ extern "C" void wifi_event_handler(async_input_event_t ev, void * priv);
 
 static netif_ext_callback_t sMatterNetifExtCallback;
 
-// Wire the lwIP-side IP features (IGMP, IPv6 link-local + stateless DHCPv6)
-// onto the station netif. Idempotent. Called from the netif ext callback on
-// up/link-up transitions - NOT from driver init: init-time igmp_start() /
-// nd6_restart_netif() schedule randomized TX timers that fire while the
-// macsw vif_add confirmation is still in flight, and fhost_tx_req_do()
-// dereferences the not-yet-assigned fhost_vif->mac_vif (boot crash in the
-// tcpip thread). Association implies the macsw vif is registered, so the
-// transitions owned by the callback cannot race with it.
-static void EnsureWifiNetifIpWiring(struct netif * staNetif)
+static void wifi_netif_ipv6_init_api(struct netif * staNetif)
 {
     if (!(staNetif->flags & NETIF_FLAG_IGMP))
     {
-        // Some SDK backends do not enable IGMP in their netif init hook.
         staNetif->flags |= NETIF_FLAG_IGMP;
         const err_t error = igmp_start(staNetif);
         if (error != ERR_OK)
@@ -193,9 +186,6 @@ static void EnsureWifiNetifIpWiring(struct netif * staNetif)
             ChipLogError(DeviceLayer, "Failed to start IGMP: %d", error);
         }
     }
-
-    staNetif->flags |= NETIF_FLAG_MLD6 | NETIF_FLAG_ETHERNET;
-    staNetif->output_ip6 = ethip6_output;
 
     bool restartNd6 = false;
     if (ip6_addr_isany(netif_ip6_addr(staNetif, 0)))
@@ -218,6 +208,42 @@ static void EnsureWifiNetifIpWiring(struct netif * staNetif)
             ChipLogError(DeviceLayer, "Failed to enable stateless DHCPv6: %d", error);
         }
         nd6_restart_netif(staNetif);
+    }
+}
+
+static void wifi_netif_init_api(struct netif * staNetif)
+{
+    netif_add_ext_callback(&sMatterNetifExtCallback, network_netif_ext_callback);
+
+    if (staNetif != NULL)
+    {
+        staNetif->flags |= NETIF_FLAG_MLD6 | NETIF_FLAG_ETHERNET;
+        staNetif->output_ip6 = ethip6_output;
+
+        if (wifi_mgmr_sta_state_get() == 1)
+        {
+            wifi_netif_ipv6_init_api(staNetif);
+        }
+
+        if (!ip4_addr_isany(netif_ip4_addr(staNetif)) && !ip4_addr_isany(netif_ip4_gw(staNetif)))
+        {
+            ChipDeviceEvent event;
+            memset(&event, 0, sizeof(event));
+            event.Type = DeviceEventType::kGotIpAddress;
+            PlatformMgr().PostEventOrDie(&event);
+        }
+
+        for (int i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
+        {
+            if (ip6_addr_ispreferred(netif_ip6_addr_state(staNetif, i)))
+            {
+                ChipDeviceEvent event;
+                memset(&event, 0, sizeof(event));
+                event.Type = DeviceEventType::kGotIpv6Address;
+                PlatformMgr().PostEventOrDie(&event);
+                break;
+            }
+        }
     }
 }
 
@@ -244,63 +270,13 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
     mpConnectCallback      = nullptr;
     mpStatusChangeCallback = networkStatusChangeCallback;
 
-    // The platform owns the registration of its own SDK-event adapter: the
-    // EV_WIFI filter feeds wifi_event_handler below. The examples'
-    // matter_wifi.c adds the manager auto-reconnect enabler on the same
-    // filter.
     async_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
 
-    // The lwIP core is up at this point (SDK SYSINIT). Register the netif
-    // notification so address changes that bypass the SDK async events are
-    // still reported to the Matter event loop. IGMP/IPv6 wiring moved into
-    // network_netif_ext_callback() (up/link-up transitions): poking the
-    // netif here scheduled randomized TX timers into the mac vif
-    // registration window and crashed the tcpip thread.
     struct netif * staNetif = deviceInterface_getNetif();
-    LOCK_TCPIP_CORE();
-    netif_add_ext_callback(&sMatterNetifExtCallback, network_netif_ext_callback);
+    netifapi_netif_common(staNetif, wifi_netif_init_api, NULL);
 
-    if (staNetif != nullptr)
-    {
-        // Fast path: the SDK SYSINIT may have associated before this
-        // registration, so the up/link-up transitions were missed.
-        // Association implies the macsw vif is registered, so wiring here
-        // cannot race with vif_add_cfm.
-        if (netif_is_up(staNetif) && (staNetif->flags & NETIF_FLAG_LINK_UP))
-        {
-            EnsureWifiNetifIpWiring(staNetif);
-        }
-    }
+    PlatformMgr().AddEventHandler(NetworkEventHandler, 0);
 
-    // The station may have completed DHCP/RA before this registration (SDK
-    // SYSINIT with saved credentials): replay the current address state so
-    // the connectivity state machine starts from reality.
-    if (staNetif != NULL)
-    {
-        if (!ip4_addr_isany(netif_ip4_addr(staNetif)) && !ip4_addr_isany(netif_ip4_gw(staNetif)))
-        {
-            ChipDeviceEvent event;
-            memset(&event, 0, sizeof(event));
-            event.Type = DeviceEventType::kGotIpAddress;
-            PlatformMgr().PostEventOrDie(&event);
-        }
-
-        for (int i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
-        {
-            if (!ip6_addr_islinklocal(netif_ip6_addr(staNetif, i)) && ip6_addr_ispreferred(netif_ip6_addr_state(staNetif, i)))
-            {
-                ChipDeviceEvent event;
-                memset(&event, 0, sizeof(event));
-                event.Type = DeviceEventType::kGotIpv6Address;
-                PlatformMgr().PostEventOrDie(&event);
-                break;
-            }
-        }
-    }
-    UNLOCK_TCPIP_CORE();
-
-    // Saved-network storage is a product decision (see
-    // bflb_matter_wifi_saved_network_load in NetworkCommissioningDriver.h).
     if (bflb_matter_wifi_saved_network_load(mSavedNetwork.ssid, &mSavedNetwork.ssidLen, mSavedNetwork.credentials,
                                             &mSavedNetwork.credentialsLen) != 0)
     {
@@ -342,11 +318,17 @@ CHIP_ERROR BflbWiFiDriver::CommitConfiguration()
     return CHIP_NO_ERROR;
 
 #else
+
+    if (mStagingNetwork.ssidLen == mSavedNetwork.ssidLen &&
+        mStagingNetwork.credentialsLen == mSavedNetwork.credentialsLen &&
+        memcmp(mStagingNetwork.ssid, mSavedNetwork.ssid, mStagingNetwork.ssidLen) == 0 &&
+        memcmp(mStagingNetwork.credentials, mSavedNetwork.credentials, mStagingNetwork.credentialsLen) == 0)
+    {
+        return CHIP_NO_ERROR;
+    }
+
     ChipLogProgress(NetworkProvisioning, "BflbWiFiDriver::CommitConfiguration");
 
-    // Storage backend is a product decision (see the
-    // bflb_matter_wifi_saved_network_* hooks in NetworkCommissioningDriver.h):
-    // committing an empty SSID removes the saved network.
     if (mStagingNetwork.ssidLen == 0)
     {
         VerifyOrReturnError(bflb_matter_wifi_saved_network_delete() == 0, CHIP_ERROR_PERSISTED_STORAGE_FAILED);
@@ -977,6 +959,7 @@ void NetworkEventHandler(const ChipDeviceEvent * event, intptr_t arg)
         ConnectivityMgrImpl().OnConnectivityChanged(deviceInterface_getNetif());
         break;
     case DeviceEventType::kWiFiOnConnected:
+        netifapi_netif_common(deviceInterface_getNetif(), wifi_netif_ipv6_init_api, NULL);
         BflbWiFiDriver::GetInstance().OnNetworkStatusChange();
         break;
     case DeviceEventType::kGotIpAddress:
@@ -1012,20 +995,6 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
 
     memset(&event, 0, sizeof(ChipDeviceEvent));
 
-    // Wire the IP stack features when the station interface becomes
-    // operational (first association and every re-association). At this
-    // point the macsw vif is registered, so igmp_start/nd6_restart cannot
-    // race with the vif registration window.
-    if ((LWIP_NSC_STATUS_CHANGED | LWIP_NSC_LINK_CHANGED) & reason)
-    {
-        // Only act when the interface is actually up AND linked: this is
-        // the first moment the macsw vif is guaranteed to be registered.
-        if (nif == deviceInterface_getNetif() && netif_is_up(nif) && netif_is_link_up(nif))
-        {
-            EnsureWifiNetifIpWiring(nif);
-        }
-    }
-
     if (((LWIP_NSC_IPV6_ADDR_STATE_CHANGED | LWIP_NSC_IPV6_SET) & reason) && args)
     {
         const uint8_t addrIndex = args->ipv6_addr_state_changed.addr_index;
@@ -1057,46 +1026,8 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
     }
 }
 
-#if defined(BL602)
-extern "C" void wifi_event_handler(uint32_t code)
-{
-    ChipDeviceEvent event;
-    memset(&event, 0, sizeof(event));
-    switch (code)
-    {
-    case CODE_WIFI_ON_SCAN_DONE:
-        event.Type = DeviceEventType::kWiFiOnScanDone;
-        PlatformMgr().PostEventOrDie(&event);
-        break;
-    case CODE_WIFI_ON_CONNECTING:
-        event.Type = DeviceEventType::kWiFiOnConnecting;
-        PlatformMgr().PostEventOrDie(&event);
-        break;
-    case CODE_WIFI_ON_CONNECTED:
-        event.Type = DeviceEventType::kWiFiOnConnected;
-        PlatformMgr().PostEventOrDie(&event);
-        break;
-    case CODE_WIFI_ON_GOT_IP:
-        event.Type = DeviceEventType::kGotIpAddress;
-        PlatformMgr().PostEventOrDie(&event);
-        break;
-    case CODE_WIFI_ON_DISCONNECT:
-        event.Type = DeviceEventType::kWiFiOnDisconnected;
-        PlatformMgr().PostEventOrDie(&event);
-        break;
-    default:
-        break;
-    }
-}
-#else
 extern "C" void wifi_event_handler(async_input_event_t ev, void * priv)
 {
-    // Bridge only the SDK Wi-Fi events Matter consumes into the Matter
-    // event loop; registered on the EV_WIFI filter by BflbWiFiDriver::Init.
-    // IP-address notifications arrive via the lwIP netif callback
-    // (matter_netif_ext_callback, which reflects the actual netif state and
-    // also covers static addressing). Manager auto-reconnect is enabled by
-    // the SDK Matter examples.
     ChipDeviceEvent event;
     (void) priv;
 
@@ -1124,7 +1055,6 @@ extern "C" void wifi_event_handler(async_input_event_t ev, void * priv)
         break;
     }
 }
-#endif
 
 } // namespace NetworkCommissioning
 } // namespace DeviceLayer
