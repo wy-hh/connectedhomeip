@@ -60,8 +60,8 @@ extern "C" struct netif * deviceInterface_getNetif(void)
     return wifi_mgmr_sta_netif_get();
 #elif defined (CONFIG_FHOST)
     return wifi_mgmr_netif_get(MGMR_VIF_STA);
-// #elif defined (CONFIG_WL80211)
-//     return wifi_mgmr_sta_netif_get();
+#elif defined (CONFIG_WL80211)
+    return wifi_mgmr_sta_netif_get();
 #else
     sNetifFindResult = NULL;
     netifapi_netif_common(NULL, wifi_netif_find_wl1_api, NULL);
