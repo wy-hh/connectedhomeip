@@ -195,8 +195,16 @@ CHIP_ERROR BflbConfig::ReadConfigValueBin(const char * key, uint8_t * buf, size_
 
 CHIP_ERROR BflbConfig::WriteConfigValue(const char * key, uint8_t * val, size_t size)
 {
-    // The SDK lfs_kv API rejects empty values.
-    VerifyOrReturnError(val != nullptr && size != 0, CHIP_ERROR_INVALID_ARGUMENT);
+    // The lfs_kv store cannot represent a zero-length value: reads map an
+    // empty file to "not found" (ReadConfigValue above). Normalize an empty
+    // write to a key deletion — callers (e.g. the network-commissioning
+    // driver backing up an empty staging network on first-time commissioning)
+    // treat a missing key and an empty value identically ("no value").
+    if (size == 0)
+    {
+        return ClearConfigValue(key);
+    }
+    VerifyOrReturnError(val != nullptr, CHIP_ERROR_INVALID_ARGUMENT);
 
     char kv_key[LFS_KV_KEY_MAX];
     VerifyOrReturnError(blcfg_kv_key(key, kv_key), CHIP_ERROR_INVALID_ARGUMENT);
