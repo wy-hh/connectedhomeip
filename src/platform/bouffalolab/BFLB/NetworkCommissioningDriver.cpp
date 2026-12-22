@@ -275,7 +275,7 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
     struct netif * staNetif = deviceInterface_getNetif();
     netifapi_netif_common(staNetif, wifi_netif_init_api, NULL);
 
-    PlatformMgr().AddEventHandler(NetworkEventHandler, 0);
+    TEMPORARY_RETURN_IGNORED PlatformMgr().AddEventHandler(NetworkEventHandler, 0);
 
     if (bflb_matter_wifi_saved_network_load(mSavedNetwork.ssid, &mSavedNetwork.ssidLen, mSavedNetwork.credentials,
                                             &mSavedNetwork.credentialsLen) != 0)
