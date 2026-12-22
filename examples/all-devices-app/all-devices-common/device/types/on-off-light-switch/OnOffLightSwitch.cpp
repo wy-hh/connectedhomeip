@@ -21,6 +21,7 @@
 #include <app/clusters/bindings/binding-table.h>
 #include <clusters/Identify/Ids.h>
 #include <clusters/OnOff/Ids.h>
+#include <clusters/Switch/Ids.h>
 #include <devices/Types.h>
 #include <platform/PlatformManager.h>
 
@@ -58,6 +59,15 @@ CHIP_ERROR OnOffLightSwitch::Register(chip::EndpointId endpoint, CodeDrivenDataM
         endpoint);
     ReturnErrorOnFailure(provider.AddCluster(mBindingCluster.Registration()));
 
+    // Spec (On/Off Light Switch): user actions are reported through a
+    // momentary Switch server cluster (InitialPress / ShortRelease events).
+    mSwitchCluster.Create(endpoint,
+                          BitFlags<Switch::Feature>(Switch::Feature::kMomentarySwitch,
+                                                    Switch::Feature::kMomentarySwitchRelease,
+                                                    Switch::Feature::kMomentarySwitchLongPress),
+                          SwitchCluster::StartupConfiguration{ .numberOfPositions = 2, .multiPressMax = 1 });
+    ReturnErrorOnFailure(provider.AddCluster(mSwitchCluster.Registration()));
+
     ReturnErrorOnFailure(provider.AddEndpoint(mEndpointRegistration));
     transaction.Commit();
     return CHIP_NO_ERROR;
@@ -66,6 +76,11 @@ CHIP_ERROR OnOffLightSwitch::Register(chip::EndpointId endpoint, CodeDrivenDataM
 void OnOffLightSwitch::Unregister(CodeDrivenDataModelProvider & provider)
 {
     UnregisterDescriptor(provider);
+    if (mSwitchCluster.IsConstructed())
+    {
+        LogErrorOnFailure(provider.RemoveCluster(&mSwitchCluster.Cluster()));
+        mSwitchCluster.Destroy();
+    }
     if (mBindingCluster.IsConstructed())
     {
         LogErrorOnFailure(provider.RemoveCluster(&mBindingCluster.Cluster()));
