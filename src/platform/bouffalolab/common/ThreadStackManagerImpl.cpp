@@ -48,6 +48,10 @@ CHIP_ERROR ThreadStackManagerImpl::InitThreadStack(otInstance * otInst)
 
     ot_radioSetInstance(OTInstance());
 
+#if CHIP_DEVICE_LAYER_TARGET_BL702 || CHIP_DEVICE_LAYER_TARGET_BL702L
+    mbedtls_platform_set_calloc_free(pvPortCalloc, vPortFree);
+#endif
+
 exit:
     return err;
 }
@@ -65,12 +69,6 @@ void ThreadStackManagerImpl::FactoryResetThreadStack(void)
 
 } // namespace DeviceLayer
 } // namespace chip
-
-// The OpenThread port glue below implements CHIP's task ownership of the OT
-// stack: CHIP drives the OT task (GenericThreadStackManagerImpl_FreeRTOS)
-// and provides the lock/event plumbing the SDK openthread_port expects. The
-// 15.4 radio and platform-driver bring-up live in the SDK SYSINIT flow
-// (components/wireless/thread/openthread_port, ot_port_sysinit).
 
 using namespace ::chip::DeviceLayer;
 

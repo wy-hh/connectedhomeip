@@ -19,7 +19,6 @@
 #include <app/clusters/ota-requestor/OTARequestorInterface.h>
 #include <lib/support/StringBuilder.h>
 
-
 extern "C" {
 #if CHIP_DEVICE_LAYER_TARGET_BFLB
 #include <bflb_ota.h>

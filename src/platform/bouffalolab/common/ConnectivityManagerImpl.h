@@ -42,9 +42,6 @@
 namespace chip {
 namespace DeviceLayer {
 
-// Platform-public events (the Wi-Fi commissioning events and the reboot
-// request) are declared in CHIPDevicePlatformEvent.h.
-
 class ConnectivityManagerImpl final : public ConnectivityManager,
                                       public Internal::GenericConnectivityManagerImpl<ConnectivityManagerImpl>,
                                       public Internal::GenericConnectivityManagerImpl_UDP<ConnectivityManagerImpl>,

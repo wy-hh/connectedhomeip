@@ -15,19 +15,6 @@
  *    limitations under the License.
  */
 
-/**
- * @file
- *   Declarations shared across the BFLB network commissioning drivers.
- *
- *   Both functions are defined in NetworkCommissioningDriver.cpp (the
- *   Wi-Fi glue merged from the former wifi_mgmr_portable.c):
- *
- *   - deviceInterface_getNetif(): STA netif accessor, shared with the SDK
- *     Matter examples' Wi-Fi backbone, route hooks and the platform
- *     diagnostics/configuration managers (the latter declare it locally).
- *   - wifi_event_handler(): Wi-Fi event -> ChipDeviceEvent adapter. The
- *     BL602 Matter example subscribes it to EV_WIFI during app startup.
- */
 
 #pragma once
 

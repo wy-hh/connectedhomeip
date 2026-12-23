@@ -25,9 +25,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-compare"
-// The BLE stack headers transitively include FreeRTOSConfig.h, whose
-// application-hook declarations carry no extern "C" guard on current SDKs;
-// wrap them here so C++ TUs see the same linkage as FreeRTOS.h does.
+
 extern "C" {
 #include <bluetooth.h>
 #include <conn.h>

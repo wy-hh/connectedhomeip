@@ -24,12 +24,6 @@
 #include <platform/bouffalolab/common/BflbConfig.h>
 #include <platform/internal/GenericPlatformManagerImpl_FreeRTOS.ipp>
 
-
-
-// Board entropy source. The remaining platform services are owned elsewhere:
-// the partition table, RF calibration and lwIP/Wi-Fi bring-up run under the
-// SDK SYSINIT flow, and the examples wire their network backbones in main.c
-// before the stack init.
 #include <bflb_sec_trng.h>
 
 namespace chip {
@@ -46,12 +40,7 @@ CHIP_ERROR PlatformManagerImpl::_InitChipStack(void)
 {
     CHIP_ERROR err = CHIP_NO_ERROR;
 
-    // Config-store bootstrap (littlefs namespace + interrupted
-    // factory-reset resume), before anything reads or writes config keys.
     Internal::BflbConfig::Init();
-
-    // The Thread radio/platform bring-up runs under SDK SYSINIT (the
-    // openthread_port ot_port_sysinit record), like the Wi-Fi/RF flow.
 
     ReturnErrorOnFailure(System::Clock::InitClock_RealTime());
 

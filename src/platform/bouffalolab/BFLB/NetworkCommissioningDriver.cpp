@@ -45,29 +45,7 @@ extern "C" {
 #endif
 }
 
-#if !defined(BL602) && !defined(CONFIG_FHOST)
-static struct netif * sNetifFindResult;
-static void wifi_netif_find_wl1_api(struct netif * netif)
-{
-    (void) netif;
-    sNetifFindResult = netif_find("wl1");
-}
-#endif
-
-extern "C" struct netif * deviceInterface_getNetif(void)
-{
-#if defined(BL602)
-    return wifi_mgmr_sta_netif_get();
-#elif defined (CONFIG_FHOST)
-    return wifi_mgmr_netif_get(MGMR_VIF_STA);
-#elif defined (CONFIG_WL80211)
-    return wifi_mgmr_sta_netif_get();
-#else
-    sNetifFindResult = NULL;
-    netifapi_netif_common(NULL, wifi_netif_find_wl1_api, NULL);
-    return sNetifFindResult;
-#endif
-}
+extern "C" struct netif * deviceInterface_getNetif(void);
 
 #if !defined(BL602)
 static int wifi_start_scan(const uint8_t * ssid, uint32_t length)
@@ -159,8 +137,6 @@ auto converter = [](const wifi_mgmr_scan_item_t & raw) -> WiFiScanResponse {
     return item;
 };
 
-// lwIP-side IP notification safety net (kGotIpv6Address / kGotIpAddress
-// ChipDeviceEvents); defined at the bottom of this file, registered below.
 extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason,
                                              const netif_ext_callback_args_t * args);
 
@@ -985,9 +961,6 @@ void NetworkEventHandler(const ChipDeviceEvent * event, intptr_t arg)
     }
 }
 
-// Matter notification netif callback: watches IP address changes and
-// posts kGotIpv6Address / kGotIpAddress ChipDeviceEvents. BL602 registers it
-// from the Matter example startup; other BFLB backends register it in Init.
 extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason,
                                           const netif_ext_callback_args_t * args)
 {

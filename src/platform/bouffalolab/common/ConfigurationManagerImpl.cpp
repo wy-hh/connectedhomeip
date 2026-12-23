@@ -221,9 +221,6 @@ void ConfigurationManagerImpl::DoFactoryReset(intptr_t arg)
         ChipLogError(DeviceLayer, "FactoryResetConfig() failed: %" CHIP_ERROR_FORMAT, err.Format());
     }
 
-    // Wipe done. The reboot itself is a product decision: post the request
-    // and let the application layer decide whether and when to restart
-    // (examples/matter ChipEventHandler -> bl_sys_reset_por()).
     ChipLogProgress(DeviceLayer, "Reboot requested (factory reset complete)");
     ChipDeviceEvent event;
     memset(&event, 0, sizeof(event));

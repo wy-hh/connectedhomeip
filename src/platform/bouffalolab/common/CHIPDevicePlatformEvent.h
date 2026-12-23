@@ -61,7 +61,7 @@ enum InternalPlatformSpecificEventTypes
     kPlatformBflbBleCCCWrite,
     kPlatformBflbBleC1WriteEvent,
     kPlatformBflbBleC2IndDoneEvent,
-    kPlatformBflbBleOutOfBuffersEvent,
+    kPlatformBflbBleOutOfBuffersEvent
 };
 
 } // namespace DeviceEventType

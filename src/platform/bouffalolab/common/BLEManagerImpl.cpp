@@ -122,12 +122,6 @@ CHIP_ERROR BLEManagerImpl::_Init()
 
     memset(mSubscribedConns, 0, sizeof(mSubscribedConns));
 
-    // Bring up the BLE controller/host stack here (btble_controller_init +
-    // hci_driver_init + bt_enable, as in the SDK BLE examples): the SDK
-    // Matter backbone that was meant to own this does not exist yet. With
-    // CONFIG_BLE_USING_DYNAMIC_RAM the host context (p_bt_dev) is allocated
-    // by bt_enable, so InitRandomStaticAddress()/bt_id_create below MUST run
-    // after it.
 #if defined(BL702L) || defined(BL616) || defined(BL616CL) || defined(BL618DG)
     btble_controller_init(configMAX_PRIORITIES - 1);
 #else
@@ -144,8 +138,7 @@ CHIP_ERROR BLEManagerImpl::_Init()
 
     bt_conn_cb_register(&mConnCallbacks);
 
-    // Keep the BLE manager as BleLayer's connection delegate and route
-    // external connection operations through the platform provider.
+    // Initialize the CHIP BleLayer.
     ReturnErrorOnFailure(BleLayer::Init(this, this, this, &DeviceLayer::SystemLayer()));
 
     TEMPORARY_RETURN_IGNORED PlatformMgr().ScheduleWork(DriveBLEState, 0);
@@ -515,8 +508,6 @@ exit:
     ReturnErrorOnFailure(PlatformMgr().PostEvent(&disconnectEvent));
     if (mFlags.Has(Flags::kChipoBleShutDown))
     {
-        // The BLE host/controller lifecycle is owned by the application
-        // backbone; Matter only clears its own state here.
         mFlags.Clear(Flags::kChipoBleShutDown);
         return CHIP_NO_ERROR;
     }
@@ -654,7 +645,6 @@ void BLEManagerImpl::_OnPlatformEvent(const ChipDeviceEvent * event)
     case DeviceEventType::kPlatformBflbBleC2IndDoneEvent:
         err = HandleTXCharComplete(event);
         break;
-
 
     default:
         break;
