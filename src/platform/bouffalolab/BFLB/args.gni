@@ -19,7 +19,6 @@
 import("//build_overrides/chip.gni")
 
 chip_device_platform = "bflb"
-chip_enable_ota_requestor = true
 chip_build_tests = false
 chip_inet_config_enable_tcp_endpoint = false
 
