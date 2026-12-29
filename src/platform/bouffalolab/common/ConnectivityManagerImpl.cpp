@@ -102,21 +102,17 @@ bool ConnectivityManagerImpl::_IsWiFiStationEnabled(void)
 
 bool ConnectivityManagerImpl::_IsWiFiStationProvisioned(void)
 {
-    CHIP_ERROR err = CHIP_NO_ERROR;
-    char ssid[64]  = { 0 };
-    char psk[64]   = { 0 };
-    size_t ssidLen = 0;
-    size_t pskLen  = 0;
+    char ssid[64]   = { 0 };
+    char psk[64]    = { 0 };
+    uint8_t ssidLen = 0;
+    uint8_t pskLen  = 0;
 
-    err = PersistedStorage::KeyValueStoreMgr().Get(BflbConfig::kConfigKey_WiFiSSID, (void *) ssid, 64, &ssidLen, 0);
-    SuccessOrExit(err);
-
-    err = PersistedStorage::KeyValueStoreMgr().Get(BflbConfig::kConfigKey_WiFiPassword, (void *) psk, 64, &pskLen, 0);
-    SuccessOrExit(err);
+    if (NetworkCommissioning::bflb_matter_wifi_saved_network_load(ssid, &ssidLen, psk, &pskLen) != 0)
+    {
+        return false;
+    }
 
     return (ssidLen != 0);
-exit:
-    return false;
 }
 
 CHIP_ERROR ConnectivityManagerImpl::_SetWiFiStationMode(WiFiStationMode val)

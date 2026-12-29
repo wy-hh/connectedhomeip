@@ -17,20 +17,16 @@
 
 #include <platform/internal/CHIPDeviceLayerInternal.h>
 
-#include <platform/DiagnosticDataProvider.h>
-
-#include <platform/bouffalolab/common/DiagnosticDataProviderImpl.h>
-#if CHIP_DEVICE_CONFIG_ENABLE_WIFI
-#include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
-#endif
-
 extern "C" {
-#undef IS_ENABLED
 #include <wifi_mgmr.h>
 #include <wifi_mgmr_ext.h>
 }
-
 #include <bl_fw_api.h>
+
+#include <platform/DiagnosticDataProvider.h>
+
+#include <platform/bouffalolab/common/DiagnosticDataProviderImpl.h>
+#include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
 
 using namespace ::chip;
 

@@ -1,5 +1,5 @@
 /*
- *    Copyright (c) 2026 Project CHIP Authors
+ *    Copyright (c) 2022 Project CHIP Authors
  *    All rights reserved.
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
@@ -160,8 +160,11 @@ CHIP_ERROR BflbConfig::ReadConfigValueBin(const char * key, uint8_t * buf, size_
 
 CHIP_ERROR BflbConfig::WriteConfigValue(const char * key, uint8_t * val, size_t size)
 {
-    // The SDK lfs_kv API rejects empty values.
-    VerifyOrReturnError(val != nullptr && size != 0, CHIP_ERROR_INVALID_ARGUMENT);
+    if (size == 0)
+    {
+        return ClearConfigValue(key);
+    }
+    VerifyOrReturnError(val != nullptr, CHIP_ERROR_INVALID_ARGUMENT);
 
     char kv_key[LFS_KV_KEY_MAX];
     VerifyOrReturnError(blcfg_kv_key(key, kv_key), CHIP_ERROR_INVALID_ARGUMENT);

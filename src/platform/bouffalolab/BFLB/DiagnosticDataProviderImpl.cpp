@@ -1,6 +1,6 @@
 /*
- *
  *    Copyright (c) 2022 Project CHIP Authors
+ *    All rights reserved.
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -14,16 +14,16 @@
  *    See the License for the specific language governing permissions and
  *    limitations under the License.
  */
-
 #include <lib/support/CHIPMemString.h>
 #include <platform/DiagnosticDataProvider.h>
-#include <platform/bouffalolab/common/DiagnosticDataProviderImpl.h>
 #include <platform/internal/CHIPDeviceLayerInternal.h>
+#include <string.h>
+
+#include <platform/bouffalolab/common/DiagnosticDataProviderImpl.h>
 
 extern "C" {
 #include <bl_sys.h>
 #if CHIP_DEVICE_CONFIG_ENABLE_WIFI
-#undef IS_ENABLED
 #include <wifi_mgmr_ext.h>
 #endif
 }

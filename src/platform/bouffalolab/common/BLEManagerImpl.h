@@ -39,13 +39,34 @@ namespace Internal {
 
 using namespace chip::Ble;
 
+class BLEConnectionProvider
+{
+public:
+    virtual ~BLEConnectionProvider() = default;
+    virtual void NewConnection(BleLayer * bleLayer, void * appState, const SetupDiscriminator & discriminator,
+                              BleConnectionDelegate::OnConnectionCompleteFunct onSuccess,
+                              BleConnectionDelegate::OnConnectionErrorFunct onError) = 0;
+    virtual void NewConnection(BleLayer * bleLayer, void * appState, BLE_CONNECTION_OBJECT connObj,
+                              BleConnectionDelegate::OnConnectionCompleteFunct onSuccess,
+                              BleConnectionDelegate::OnConnectionErrorFunct onError) = 0;
+    virtual CHIP_ERROR CancelConnection() = 0;
+    virtual bool OwnsConnection(BLE_CONNECTION_OBJECT connObj) const = 0;
+    virtual CHIP_ERROR SubscribeCharacteristic(BLE_CONNECTION_OBJECT connObj, const ChipBleUUID * svcId,
+                                               const ChipBleUUID * charId) = 0;
+    virtual CHIP_ERROR UnsubscribeCharacteristic(BLE_CONNECTION_OBJECT connObj, const ChipBleUUID * svcId,
+                                                 const ChipBleUUID * charId) = 0;
+    virtual CHIP_ERROR SendWriteRequest(BLE_CONNECTION_OBJECT connObj, const ChipBleUUID * svcId,
+                                        const ChipBleUUID * charId, PacketBufferHandle pBuf) = 0;
+};
+
 /**
  * Concrete implementation of the BLEManager singleton object for the Bouffalo Lab platform.
  */
 class BLEManagerImpl final : public BLEManager,
                              private BleLayer,
                              private BlePlatformDelegate,
-                             private BleApplicationDelegate
+                             private BleApplicationDelegate,
+                             private BleConnectionDelegate
 {
     // Allow the BLEManager interface class to delegate method calls to
     // the implementation methods provided by this class.
@@ -83,6 +104,14 @@ private:
     // ===== Members that implement virtual methods on BleApplicationDelegate.
 
     void NotifyChipConnectionClosed(BLE_CONNECTION_OBJECT conId);
+
+    // ===== Members that implement the BLE connection delegate.
+    void NewConnection(BleLayer * bleLayer, void * appState, const SetupDiscriminator & connDiscriminator) override;
+    void NewConnection(BleLayer * bleLayer, void * appState, BLE_CONNECTION_OBJECT connObj) override;
+    CHIP_ERROR CancelConnection() override;
+
+    BLEConnectionProvider * mConnectionProvider = nullptr;
+    bool mConnectionProviderCounted = false;
 
     // ===== Private members reserved for use by this class only.
 
@@ -143,6 +172,11 @@ private:
     static BLEManagerImpl sInstance;
 
 public:
+    CHIP_ERROR SetConnectionProvider(BLEConnectionProvider * delegate)
+    {
+        mConnectionProvider = delegate;
+        return CHIP_NO_ERROR;
+    }
     // Below callbacks are public in order to be visible from the global scope.
     static ssize_t HandleRXWrite(bt_conn * conn, const bt_gatt_attr * attr, const void * buf, uint16_t len, uint16_t offset,
                                  uint8_t flags);

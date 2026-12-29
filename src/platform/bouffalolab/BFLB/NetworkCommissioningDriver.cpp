@@ -25,6 +25,7 @@
 #include <lwip/netif.h>
 #include <lwip/nd6.h>
 #include <lwip/tcpip.h>
+#include <lwip/netifapi.h>
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
 #if defined(CONFIG_FHOST) && defined(CONFIG_WL80211)
@@ -32,19 +33,9 @@
 #endif
 
 extern "C" {
-#undef IS_ENABLED
 #include <wifi_mgmr.h>
 #include <wifi_mgmr_ext.h>
 #include <async_event.h>
-}
-
-extern "C" struct netif * deviceInterface_getNetif(void)
-{
-    LOCK_TCPIP_CORE();
-    struct netif * net_if = netif_find("wl1");
-    UNLOCK_TCPIP_CORE();
-
-    return net_if;
 }
 
 static int wifi_start_scan(const uint8_t * ssid, uint32_t length)
@@ -82,10 +73,7 @@ auto converter = [](const wifi_mgmr_scan_item_t & raw) -> WiFiScanResponse {
                 ? raw.ssid_len
                 : chip::DeviceLayer::Internal::kMaxWiFiSSIDLength;
     item.channel         = raw.channel;
-    // The scan item carries no band field: 2.4 GHz channels are 1-14 and
-    // anything above is 5 GHz, which only BL618DG reports (WIFI6_HAS_5G).
-    item.wiFiBand        = raw.channel > 14 ? chip::DeviceLayer::NetworkCommissioning::WiFiBand::k5g
-                                            : chip::DeviceLayer::NetworkCommissioning::WiFiBand::k2g4;
+    item.wiFiBand        = chip::DeviceLayer::NetworkCommissioning::WiFiBand::k2g4;
     item.signal.type     = WirelessSignalType::kdBm;
     item.signal.strength = raw.rssi;
     memcpy(item.ssid, raw.ssid, item.ssidLen);
@@ -94,65 +82,64 @@ auto converter = [](const wifi_mgmr_scan_item_t & raw) -> WiFiScanResponse {
     return item;
 };
 
-extern "C" void matter_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason, const netif_ext_callback_args_t * args);
+extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason,
+                                             const netif_ext_callback_args_t * args);
+
 extern "C" void wifi_event_handler(async_input_event_t ev, void * priv);
 
 static netif_ext_callback_t sMatterNetifExtCallback;
 
-CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChangeCallback)
+static void wifi_netif_ipv6_init_api(struct netif * staNetif)
 {
-    mpScanCallback         = nullptr;
-    mpConnectCallback      = nullptr;
-    mpStatusChangeCallback = networkStatusChangeCallback;
-
-    async_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
-
-    struct netif * staNetif = deviceInterface_getNetif();
-    LOCK_TCPIP_CORE();
-    if (staNetif != nullptr)
+    if (!(staNetif->flags & NETIF_FLAG_IGMP))
     {
-        if (!(staNetif->flags & NETIF_FLAG_IGMP))
+        staNetif->flags |= NETIF_FLAG_IGMP;
+        const err_t error = igmp_start(staNetif);
+        if (error != ERR_OK)
         {
-            // Some SDK backends do not enable IGMP in their netif init hook.
-            staNetif->flags |= NETIF_FLAG_IGMP;
-            const err_t error = igmp_start(staNetif);
-            if (error != ERR_OK)
-            {
-                staNetif->flags &= ~NETIF_FLAG_IGMP;
-                ChipLogError(DeviceLayer, "Failed to start IGMP: %d", error);
-            }
-        }
-
-        staNetif->flags |= NETIF_FLAG_MLD6 | NETIF_FLAG_ETHERNET;
-        staNetif->output_ip6 = ethip6_output;
-
-        bool restartNd6 = false;
-        if (ip6_addr_isany(netif_ip6_addr(staNetif, 0)))
-        {
-            netif_create_ip6_linklocal_address(staNetif, 1);
-            restartNd6 = true;
-        }
-
-        if (!staNetif->ip6_autoconfig_enabled)
-        {
-            netif_set_ip6_autoconfig_enabled(staNetif, 1);
-            restartNd6 = true;
-        }
-
-        if (restartNd6)
-        {
-            const err_t error = dhcp6_enable_stateless(staNetif);
-            if (error != ERR_OK)
-            {
-                ChipLogError(DeviceLayer, "Failed to enable stateless DHCPv6: %d", error);
-            }
-            nd6_restart_netif(staNetif);
+            staNetif->flags &= ~NETIF_FLAG_IGMP;
+            ChipLogError(DeviceLayer, "Failed to start IGMP: %d", error);
         }
     }
-    netif_add_ext_callback(&sMatterNetifExtCallback, matter_netif_ext_callback);
+
+    bool restartNd6 = false;
+    if (ip6_addr_isany(netif_ip6_addr(staNetif, 0)))
+    {
+        netif_create_ip6_linklocal_address(staNetif, 1);
+        restartNd6 = true;
+    }
+
+    if (!staNetif->ip6_autoconfig_enabled)
+    {
+        netif_set_ip6_autoconfig_enabled(staNetif, 1);
+        restartNd6 = true;
+    }
+
+    if (restartNd6)
+    {
+        const err_t error = dhcp6_enable_stateless(staNetif);
+        if (error != ERR_OK)
+        {
+            ChipLogError(DeviceLayer, "Failed to enable stateless DHCPv6: %d", error);
+        }
+        nd6_restart_netif(staNetif);
+    }
+}
+
+static void wifi_netif_init_api(struct netif * staNetif)
+{
+    netif_add_ext_callback(&sMatterNetifExtCallback, network_netif_ext_callback);
 
     if (staNetif != NULL)
     {
+        staNetif->flags |= NETIF_FLAG_MLD6 | NETIF_FLAG_ETHERNET;
+        staNetif->output_ip6 = ethip6_output;
+
+        if (wifi_mgmr_sta_state_get() == 1)
+        {
+            wifi_netif_ipv6_init_api(staNetif);
+        }
+
         if (!ip4_addr_isany(netif_ip4_addr(staNetif)) && !ip4_addr_isany(netif_ip4_gw(staNetif)))
         {
             ChipDeviceEvent event;
@@ -163,7 +150,7 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
 
         for (int i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
         {
-            if (!ip6_addr_islinklocal(netif_ip6_addr(staNetif, i)) && ip6_addr_ispreferred(netif_ip6_addr_state(staNetif, i)))
+            if (ip6_addr_ispreferred(netif_ip6_addr_state(staNetif, i)))
             {
                 ChipDeviceEvent event;
                 memset(&event, 0, sizeof(event));
@@ -173,7 +160,20 @@ CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChang
             }
         }
     }
-    UNLOCK_TCPIP_CORE();
+}
+
+CHIP_ERROR BflbWiFiDriver::Init(NetworkStatusChangeCallback * networkStatusChangeCallback)
+{
+    mpScanCallback         = nullptr;
+    mpConnectCallback      = nullptr;
+    mpStatusChangeCallback = networkStatusChangeCallback;
+
+    async_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
+
+    struct netif * staNetif = deviceInterface_getNetif();
+    netifapi_netif_common(staNetif, wifi_netif_init_api, NULL);
+
+    TEMPORARY_RETURN_IGNORED PlatformMgr().AddEventHandler(NetworkEventHandler, 0);
 
     if (bflb_matter_wifi_saved_network_load(mSavedNetwork.ssid, &mSavedNetwork.ssidLen, mSavedNetwork.credentials,
                                             &mSavedNetwork.credentialsLen) != 0)
@@ -193,6 +193,14 @@ void BflbWiFiDriver::Shutdown()
 
 CHIP_ERROR BflbWiFiDriver::CommitConfiguration()
 {
+    if (mStagingNetwork.ssidLen == mSavedNetwork.ssidLen &&
+        mStagingNetwork.credentialsLen == mSavedNetwork.credentialsLen &&
+        memcmp(mStagingNetwork.ssid, mSavedNetwork.ssid, mStagingNetwork.ssidLen) == 0 &&
+        memcmp(mStagingNetwork.credentials, mSavedNetwork.credentials, mStagingNetwork.credentialsLen) == 0)
+    {
+        return CHIP_NO_ERROR;
+    }
+
     ChipLogProgress(NetworkProvisioning, "BflbWiFiDriver::CommitConfiguration");
 
     if (mStagingNetwork.ssidLen == 0)
@@ -220,7 +228,6 @@ bool BflbWiFiDriver::NetworkMatch(const WiFiNetwork & network, ByteSpan networkI
 {
     return networkId.size() == network.ssidLen && memcmp(networkId.data(), network.ssid, network.ssidLen) == 0;
 }
-
 Status BflbWiFiDriver::AddOrUpdateNetwork(ByteSpan ssid, ByteSpan credentials, MutableCharSpan & outDebugText,
                                           uint8_t & outNetworkIndex)
 {
@@ -554,6 +561,7 @@ void NetworkEventHandler(const ChipDeviceEvent * event, intptr_t arg)
         ConnectivityMgrImpl().OnConnectivityChanged(deviceInterface_getNetif());
         break;
     case DeviceEventType::kWiFiOnConnected:
+        netifapi_netif_common(deviceInterface_getNetif(), wifi_netif_ipv6_init_api, NULL);
         BflbWiFiDriver::GetInstance().OnNetworkStatusChange();
         break;
     case DeviceEventType::kGotIpAddress:
@@ -579,7 +587,7 @@ void NetworkEventHandler(const ChipDeviceEvent * event, intptr_t arg)
     }
 }
 
-extern "C" void matter_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason,
+extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_t reason,
                                           const netif_ext_callback_args_t * args)
 {
     ChipDeviceEvent event;

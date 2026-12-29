@@ -30,7 +30,7 @@
 #endif
 
 extern "C" {
-#if CHIP_DEVICE_LAYER_TARGET_BL702L || CHIP_DEVICE_LAYER_TARGET_BFLB
+#if defined(BL702L) || defined(BL616) || defined(BL616CL) || defined(BL618DG)
 #include <btble_lib_api.h>
 #else
 #include <ble_lib_api.h>
@@ -122,7 +122,7 @@ CHIP_ERROR BLEManagerImpl::_Init()
 
     memset(mSubscribedConns, 0, sizeof(mSubscribedConns));
 
-#if CHIP_DEVICE_LAYER_TARGET_BL702L || CHIP_DEVICE_LAYER_TARGET_BFLB
+#if defined(BL702L) || defined(BL616) || defined(BL616CL) || defined(BL618DG)
     btble_controller_init(configMAX_PRIORITIES - 1);
 #else
     ble_controller_init(configMAX_PRIORITIES - 1);
@@ -139,12 +139,55 @@ CHIP_ERROR BLEManagerImpl::_Init()
     bt_conn_cb_register(&mConnCallbacks);
 
     // Initialize the CHIP BleLayer.
-    ReturnErrorOnFailure(BleLayer::Init(this, this, &DeviceLayer::SystemLayer()));
+    ReturnErrorOnFailure(BleLayer::Init(this, this, this, &DeviceLayer::SystemLayer()));
 
     TEMPORARY_RETURN_IGNORED PlatformMgr().ScheduleWork(DriveBLEState, 0);
 
     return CHIP_NO_ERROR;
 }
+
+void BLEManagerImpl::NewConnection(BleLayer * bleLayer, void * appState, const SetupDiscriminator & connDiscriminator)
+{
+    if (bleLayer != this)
+    {
+        BleConnectionDelegate::OnConnectionError(appState, CHIP_ERROR_INCORRECT_STATE);
+        return;
+    }
+    if (mConnectionProvider == nullptr)
+    {
+        BleConnectionDelegate::OnConnectionError(appState, CHIP_ERROR_NOT_IMPLEMENTED);
+        return;
+    }
+
+    mConnectionProvider->NewConnection(bleLayer, appState, connDiscriminator,
+                                       BleConnectionDelegate::OnConnectionComplete,
+                                       BleConnectionDelegate::OnConnectionError);
+}
+
+void BLEManagerImpl::NewConnection(BleLayer * bleLayer, void * appState, BLE_CONNECTION_OBJECT connObj)
+{
+    if (bleLayer != this || connObj == BLE_CONNECTION_UNINITIALIZED)
+    {
+        BleConnectionDelegate::OnConnectionError(appState, CHIP_ERROR_INCORRECT_STATE);
+        return;
+    }
+
+    if (mConnectionProvider == nullptr)
+    {
+        BleConnectionDelegate::OnConnectionComplete(appState, connObj);
+        return;
+    }
+
+    mConnectionProvider->NewConnection(bleLayer, appState, connObj,
+                                       BleConnectionDelegate::OnConnectionComplete,
+                                       BleConnectionDelegate::OnConnectionError);
+}
+
+CHIP_ERROR BLEManagerImpl::CancelConnection()
+{
+    return mConnectionProvider == nullptr ? CHIP_ERROR_NOT_IMPLEMENTED : mConnectionProvider->CancelConnection();
+}
+
 
 void BLEManagerImpl::_Shutdown()
 {
@@ -634,6 +677,10 @@ uint16_t BLEManagerImpl::GetMTU(BLE_CONNECTION_OBJECT conId) const
 CHIP_ERROR BLEManagerImpl::SubscribeCharacteristic(BLE_CONNECTION_OBJECT conId, const ChipBleUUID * svcId,
                                                    const ChipBleUUID * charId)
 {
+    if (mConnectionProvider != nullptr && mConnectionProvider->OwnsConnection(conId))
+    {
+        return mConnectionProvider->SubscribeCharacteristic(conId, svcId, charId);
+    }
     ChipLogError(DeviceLayer, "%s: NOT IMPLEMENTED", __PRETTY_FUNCTION__);
     return CHIP_ERROR_NOT_IMPLEMENTED;
 }
@@ -641,6 +688,10 @@ CHIP_ERROR BLEManagerImpl::SubscribeCharacteristic(BLE_CONNECTION_OBJECT conId, 
 CHIP_ERROR BLEManagerImpl::UnsubscribeCharacteristic(BLE_CONNECTION_OBJECT conId, const ChipBleUUID * svcId,
                                                      const ChipBleUUID * charId)
 {
+    if (mConnectionProvider != nullptr && mConnectionProvider->OwnsConnection(conId))
+    {
+        return mConnectionProvider->UnsubscribeCharacteristic(conId, svcId, charId);
+    }
     ChipLogError(DeviceLayer, "%s: NOT IMPLEMENTED", __PRETTY_FUNCTION__);
     return CHIP_ERROR_NOT_IMPLEMENTED;
 }
@@ -682,6 +733,10 @@ exit:
 CHIP_ERROR BLEManagerImpl::SendWriteRequest(BLE_CONNECTION_OBJECT conId, const ChipBleUUID * svcId, const ChipBleUUID * charId,
                                             PacketBufferHandle pBuf)
 {
+    if (mConnectionProvider != nullptr && mConnectionProvider->OwnsConnection(conId))
+    {
+        return mConnectionProvider->SendWriteRequest(conId, svcId, charId, std::move(pBuf));
+    }
     ChipLogError(DeviceLayer, "%s: NOT IMPLEMENTED", __PRETTY_FUNCTION__);
     return CHIP_ERROR_NOT_IMPLEMENTED;
 }
@@ -786,6 +841,17 @@ void BLEManagerImpl::HandleConnect(struct bt_conn * conId, uint8_t err)
 
     PlatformMgr().LockChipStack();
 
+    if (sInstance.mConnectionProvider != nullptr && sInstance.mConnectionProvider->OwnsConnection(conId))
+    {
+        if (err == BT_HCI_ERR_SUCCESS && !sInstance.mConnectionProviderCounted)
+        {
+            ++sInstance.mGAPConns;
+            sInstance.mConnectionProviderCounted = true;
+        }
+        PlatformMgr().UnlockChipStack();
+        return;
+    }
+
     // Don't handle BLE connecting events when it is not related to CHIPoBLE
     VerifyOrExit(sInstance.mFlags.Has(Flags::kChipoBleGattServiceRegister), );
 
@@ -804,6 +870,20 @@ void BLEManagerImpl::HandleDisconnect(struct bt_conn * conId, uint8_t reason)
     ChipDeviceEvent event;
 
     PlatformMgr().LockChipStack();
+
+    if (sInstance.mConnectionProvider != nullptr && sInstance.mConnectionProvider->OwnsConnection(conId))
+    {
+        if (sInstance.mConnectionProviderCounted)
+        {
+            if (sInstance.mGAPConns > 0)
+            {
+                --sInstance.mGAPConns;
+            }
+            sInstance.mConnectionProviderCounted = false;
+        }
+        PlatformMgr().UnlockChipStack();
+        return;
+    }
 
     // Don't handle BLE disconnecting events when it is not related to CHIPoBLE
     VerifyOrExit(sInstance.mFlags.Has(Flags::kChipoBleGattServiceRegister), );

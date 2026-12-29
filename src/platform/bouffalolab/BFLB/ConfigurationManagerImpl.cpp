@@ -17,9 +17,7 @@
  */
 
 #include <platform/internal/CHIPDeviceLayerInternal.h>
-
 #include <platform/ConfigurationManager.h>
-
 #include <platform/internal/GenericConfigurationManagerImpl.ipp>
 
 #include <lib/core/CHIPVendorIdentifiers.hpp>

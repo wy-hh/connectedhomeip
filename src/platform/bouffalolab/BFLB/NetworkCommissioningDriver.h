@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdint.h>
 #include <lwip/netif.h>
 
 #ifdef __cplusplus
@@ -25,6 +26,10 @@ extern "C" {
 #endif
 
 struct netif * deviceInterface_getNetif(void);
+int bflb_matter_wifi_saved_network_load(char * ssid, uint8_t * ssidLen, char * credentials, uint8_t * credentialsLen);
+int bflb_matter_wifi_saved_network_store(const char * ssid, uint8_t ssidLen, const char * credentials,
+                                         uint8_t credentialsLen);
+int bflb_matter_wifi_saved_network_delete(void);
 
 #include <async_event.h>
 void wifi_event_handler(async_input_event_t ev, void * priv);

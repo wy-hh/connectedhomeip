@@ -17,9 +17,16 @@ import("//build_overrides/chip.gni")
 
 import("${chip_root}/src/platform/device.gni")
 
+import("args.gni")
 import("${chip_root}/src/platform/bouffalolab/common/args.gni")
 
 assert(chip_device_platform == "bflb")
+
+if (chip_enable_thread) {
+  # OpenThread is built by the Bouffalo SDK. Its API headers are supplied by
+  # the SDK CMake include paths, so GN only needs a dependency target here.
+  group("openthread-sdk") {}
+}
 
 if (chip_enable_thread) {
   import("//build_overrides/openthread.gni")
@@ -36,7 +43,6 @@ config("bflb_warnings") {
 
 static_library("BFLB") {
   sources = [
-    "DiagnosticDataProviderImpl.cpp",
     "PlatformManagerImpl.cpp",
   ]
 
@@ -44,11 +50,13 @@ static_library("BFLB") {
     "../../FreeRTOS/SystemTimeSupport.cpp",
     "../../SingletonConfigurationManager.cpp",
     "../common/ConfigurationManagerImpl.cpp",
-    "../common/ConnectivityManagerImpl.cpp",
     "../common/DiagnosticDataProviderImpl.cpp",
     "../common/KeyValueStoreManagerImpl.cpp",
     "../common/PlatformManagerImpl.cpp",
+    "DiagnosticDataProviderImpl.cpp",
   ]
+
+  sources += [ "../common/ConnectivityManagerImpl.cpp" ]
 
   if (chip_enable_ota_requestor) {
     sources += [
