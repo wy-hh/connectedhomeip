@@ -32,16 +32,6 @@ set(GN_ROOT_TARGET      ${CMAKE_CURRENT_LIST_DIR})
 set(Python3_EXECUTABLE "${CHIP_ROOT}/.environment/pigweed-venv/bin/python3"
     CACHE FILEPATH "Python3 executable" FORCE)
 
-if(CONFIG_MFD STREQUAL "y")
-  get_filename_component(_bl_sdk_base "${BL_SDK_BASE}" REALPATH)
-  set(_matter_board_dir "${CMAKE_BINARY_DIR}/matter_board")
-  set(_sdk_board_config_dir "${_bl_sdk_base}/bsp/board/${BOARD}/config")
-  file(MAKE_DIRECTORY "${_matter_board_dir}/config")
-  file(COPY "${_sdk_board_config_dir}/" DESTINATION "${_matter_board_dir}/config")
-  file(COPY "${EXAMPLES_PLAT_DIR}/bflb/flash_config/partition_cfg_4M.toml"
-       DESTINATION "${_matter_board_dir}/config")
-endif()
-
 # =============================================================================
 # SDK Setup
 # =============================================================================
@@ -297,6 +287,7 @@ target_sources(app PRIVATE
   ${EXAMPLES_PLAT_DIR}/common/bouffalo_sdk/platform_port.cpp
   ${EXAMPLES_PLAT_DIR}/common/plat/OTAConfig.cpp
   ${EXAMPLES_PLAT_DIR}/common/bouffalo_sdk/platform.cpp
+  ${EXAMPLES_PLAT_DIR}/common/bouffalo_sdk/wifi_activity_monitor.cpp
   ${EXAMPLES_PLAT_DIR}/common/plat/WifiSavedNetwork.cpp
   ${CHIP_ROOT}/examples/providers/DeviceInfoProviderImpl.cpp
   ${EXAMPLE_DIR}/bflb/app_pds.cpp

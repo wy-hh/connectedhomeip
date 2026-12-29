@@ -21,7 +21,6 @@
 #include <app/clusters/bindings/BindingManager.h>
 #include <app/clusters/bindings/binding-table.h>
 #include <app/clusters/identify-server/IdentifyCluster.h>
-#include <app/clusters/switch-server/SwitchCluster.h>
 #include <device/api/SingleEndpoint.h>
 #include <lib/support/TimerDelegate.h>
 #include <platform/PlatformManager.h>
@@ -45,9 +44,6 @@ public:
     // Public getters for programmatic control
     Clusters::IdentifyCluster & IdentifyCluster() { return mIdentifyCluster.Cluster(); }
     Clusters::BindingCluster & BindingCluster() { return mBindingCluster.Cluster(); }
-    // Momentary Switch server cluster: reports user actions (InitialPress /
-    // ShortRelease / ... events) to subscribers such as a commissioner.
-    Clusters::SwitchCluster & Switch() { return mSwitchCluster.Cluster(); }
 
 private:
     TimerDelegate & mTimerDelegate;
@@ -56,7 +52,6 @@ private:
     Clusters::Binding::Manager & mBindingManager;
     LazyRegisteredServerCluster<Clusters::IdentifyCluster> mIdentifyCluster;
     LazyRegisteredServerCluster<Clusters::BindingCluster> mBindingCluster;
-    LazyRegisteredServerCluster<Clusters::SwitchCluster> mSwitchCluster;
 };
 
 } // namespace chip::app

@@ -1,5 +1,10 @@
 CONFIG_BFLB_LOG                              = n
 CONFIG_COREDUMP                             ?= n
+# Coredump on by default for bl618dg while its WiFi/BLE bring-up is being
+# debugged (extract with the shell `coredump` command).
+ifeq ($(CHIP),bl618dg)
+CONFIG_COREDUMP                              = y
+endif
 CONFIG_VSNPRINTF_NANO                       = n
 CONFIG_VSNPRINTF_FLOAT                     = y
 CONFIG_VSNPRINTF_FLOAT_EX                  = y
@@ -18,7 +23,6 @@ CONFIG_CONSOLE_UART_BAUDRATE                = 2000000
 CONFIG_NO_SHORT_ENUMS                       = y
 CONFIG_STDATOMIC                            = y
 CONFIG_MM_ENABLE_MIN_FREE_TRACKING          = y
-# Kconfig symbol: builds the SDK Matter MFD component
 CONFIG_MATTER                               = y
 
 CONFIG_MBEDTLS                             = y
@@ -71,7 +75,12 @@ endif
 ifeq ($(CONFIG_WIFI),y)
   CONFIG_WIFI6                             = y
   CONFIG_MACSW_SELECT                       = default
-  CONFIG_WL80211                          ?= y
+  # bl618dg uses the fhost WiFi6 integration; the other chips use wl80211.
+  ifeq ($(CHIP),bl618dg)
+    CONFIG_WL80211                          = n
+  else
+    CONFIG_WL80211                         ?= y
+  endif
   ifeq ($(CONFIG_WL80211),y)
     CONFIG_FHOST                            = n
     CONFIG_BL_WPA_SUPPLICANT               = y

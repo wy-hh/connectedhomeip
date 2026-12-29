@@ -46,23 +46,27 @@
 #define LWIP_MULTICAST_PING 1
 #define LWIP_BROADCAST_PING 1
 
-#define TCPIP_MBOX_SIZE 64
+#define TCPIP_MBOX_SIZE 32
 #define TCPIP_THREAD_STACKSIZE 1024
 #define TCPIP_THREAD_PRIO 28
 
 #define DEFAULT_THREAD_STACKSIZE 1024
 #define DEFAULT_THREAD_PRIO 1
-#define DEFAULT_RAW_RECVMBOX_SIZE 32
-#define DEFAULT_UDP_RECVMBOX_SIZE 64
-#define DEFAULT_TCP_RECVMBOX_SIZE 64
-#define DEFAULT_ACCEPTMBOX_SIZE 32
+#define DEFAULT_RAW_RECVMBOX_SIZE 16
+#define DEFAULT_UDP_RECVMBOX_SIZE 16
+#define DEFAULT_TCP_RECVMBOX_SIZE 16
+#define DEFAULT_ACCEPTMBOX_SIZE 8
 
 #define LWIP_NETIF_LOOPBACK 1
 #define LWIP_HAVE_LOOPIF 1
 #define LWIP_LOOPBACK_MAX_PBUFS 0
 
 #define LWIP_CHKSUM_ALGORITHM 3
-#define LWIP_TCPIP_CORE_LOCKING_INPUT 1
+/* macsw lwIP integration requirements (see SDK macsw_bare/wifi_sta):
+ * outgoing pbufs must be copied before the MAC queues them, and the input
+ * path must not take the core lock. */
+#define LWIP_TCPIP_FORCE_TX_COPY 1
+#define LWIP_TCPIP_CORE_LOCKING_INPUT 0
 
 #define PBUF_LINK_ENCAPSULATION_HLEN 388
 
@@ -73,12 +77,44 @@
 #define MAC_TXQ_DEPTH 32
 #define MAC_RXQ_DEPTH 12
 
+#ifdef CONFIG_WL80211
+/* wl80211 (bl616 family): serve lwIP out of the SDK WRAM heap instead of a
+ * static array; the MAC zero-copies from these buffers. */
+#define MEM_LIBC_MALLOC 1
+#define MEMP_MEM_MALLOC 0
+
+#ifndef mem_clib_free
+void wl80211_platform_free_wram(void *ptr);
+#define mem_clib_free(x) wl80211_platform_free_wram(x)
+#endif
+
+#ifndef mem_clib_malloc
+void *wl80211_platform_malloc_wram(size_t size);
+#define mem_clib_malloc(x) wl80211_platform_malloc_wram(x)
+#endif
+
+#ifndef mem_clib_calloc
+void *wl80211_platform_malloc_wram(size_t size);
+static inline void *_lwip_calloc(size_t count, size_t size)
+{
+    void *ptr = wl80211_platform_malloc_wram(count * size);
+    if (ptr) {
+        memset(ptr, 0, count * size);
+    }
+    return ptr;
+}
+#define mem_clib_calloc(c, s) _lwip_calloc(c, s)
+#endif
+
+#define LWIP_DECLARE_MEMORY_ALIGNED(variable_name, size) u8_t variable_name[LWIP_MEM_ALIGN_BUFFER(size)]
+#endif /* CONFIG_WL80211 */
+
 #define IP_REASS_MAX_PBUFS (2 * MAC_RXQ_DEPTH - 2)
 #define MEMP_NUM_REASSDATA LWIP_MIN((IP_REASS_MAX_PBUFS), 5)
 
 #define TCP_MSS (1500 - 40)
-#define TCP_WND (2 * MAC_RXQ_DEPTH * TCP_MSS)
-#define TCP_SND_BUF (4 * TCP_MSS)
+#define TCP_WND (8 * TCP_MSS)
+#define TCP_SND_BUF (2 * TCP_MSS)
 
 #define TCP_QUEUE_OOSEQ 1
 #define MEMP_NUM_TCP_SEG ((4 * TCP_SND_BUF) / TCP_MSS)
@@ -93,9 +129,9 @@
 #define MEM_ALIGNMENT 4
 
 #if (defined(BL602))
-#define LWIP_HEAP_SIZE (14 * 1024)
+#define LWIP_HEAP_SIZE (10 * 1024)
 #else
-#define LWIP_HEAP_SIZE (18 * 1024)
+#define LWIP_HEAP_SIZE (16 * 1024)
 #endif
 
 #ifdef LWIP_HEAP_SIZE

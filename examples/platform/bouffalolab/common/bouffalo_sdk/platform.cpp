@@ -63,10 +63,6 @@ extern "C" {
 #include "bflb_route_hook.h"
 #include <lwip/netif.h>
 #include <platform/bouffalolab/common/NetworkCommissioningDriver.h>
-
-#if defined(BOUFFALOLAB_ENABLE_BTBLE_COMBO_INIT)
-extern "C" void cmd_set_btble_combo(int argc, char ** argv);
-#endif
 #endif
 
 #include <app/clusters/network-commissioning/network-commissioning.h>
@@ -247,13 +243,11 @@ CHIP_ERROR MatterStackInit(void)
     MemMonitoring::startHeapMonitoring();
 #endif
 
+    // No RF data-path selection here: the bl618dg combo path is the SYSINIT
+    // rfparam cold-start default, and alternate antenna wirings are selected
+    // at build time through CONFIG_COEX / CONFIG_COEX_BOARD_TOPOLOGY_*.
     ChipLogProgress(NotSpecified, "Initializing CHIP stack");
     ReturnLogErrorOnFailure(PlatformMgr().InitChipStack());
-
-#if defined(BOUFFALOLAB_ENABLE_BTBLE_COMBO_INIT) && CHIP_DEVICE_CONFIG_ENABLE_CHIPOBLE
-    // Match the BL618DG SDK board RF setup for concurrent Wi-Fi/BLE operation.
-    cmd_set_btble_combo(0, nullptr);
-#endif
 
     TEMPORARY_RETURN_IGNORED chip::DeviceLayer::ConnectivityMgr().SetBLEDeviceName(CHIP_BLE_DEVICE_NAME);
 
