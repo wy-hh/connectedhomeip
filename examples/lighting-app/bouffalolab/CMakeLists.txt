@@ -88,6 +88,8 @@ if(NOT (CONFIG_WIFI STREQUAL "y" OR CONFIG_THREAD STREQUAL "y" OR CONFIG_ETHERNE
 endif()
 
 # Per-interface GN args and defines
+matter_add_gn_arg_bool("chip_enable_ota_requestor" TRUE)
+
 if(CONFIG_WIFI STREQUAL "y")
   matter_add_gn_arg_bool("chip_enable_wifi" TRUE)
   matter_add_flags(-DCHIP_DEVICE_CONFIG_ENABLE_WIFI=1)
@@ -114,6 +116,7 @@ endif()
 if(CONFIG_ETHERNET STREQUAL "y")
   matter_add_gn_arg_bool("chip_enable_ethernet" TRUE)
   matter_add_flags(-DCHIP_DEVICE_CONFIG_ENABLE_ETHERNET=1)
+  matter_add_flags(-DMEMP_STATS=0)
   list(APPEND MATTER_CFLAGS_C  -I${EXAMPLE_DIR}/bflb/ethernet)
   list(APPEND MATTER_CFLAGS_CC -I${EXAMPLE_DIR}/bflb/ethernet)
 else()

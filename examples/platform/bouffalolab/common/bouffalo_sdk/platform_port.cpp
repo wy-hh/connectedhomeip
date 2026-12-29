@@ -41,6 +41,20 @@ extern "C" {
 
 extern "C" void __libc_init_array(void);
 extern "C" void shell_init_with_task(struct bflb_device_s * shell);
+extern "C" struct netif * deviceInterface_getNetif(void)
+{
+#if CHIP_DEVICE_CONFIG_ENABLE_WIFI
+    LOCK_TCPIP_CORE();
+    struct netif * netif = netif_find("wl1");
+    UNLOCK_TCPIP_CORE();
+    return netif;
+#elif CHIP_DEVICE_CONFIG_ENABLE_ETHERNET
+    return netif_default;
+#else
+    return nullptr;
+#endif
+}
+
 extern "C" void app_pre_matter_init(void) __attribute__((weak));
 extern "C" void app_pre_matter_init(void) {}
 

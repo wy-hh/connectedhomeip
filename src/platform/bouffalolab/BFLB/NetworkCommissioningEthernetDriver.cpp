@@ -29,12 +29,6 @@ using namespace chip::DeviceLayer::Internal;
 
 static netif_ext_callback_t netifExtCallback;
 
-extern "C" struct netif * deviceInterface_getNetif(void)
-{
-    // PlatformManager starts the SDK's EMAC interface before Matter init.
-    return netif_default;
-}
-
 namespace chip {
 namespace DeviceLayer {
 namespace NetworkCommissioning {

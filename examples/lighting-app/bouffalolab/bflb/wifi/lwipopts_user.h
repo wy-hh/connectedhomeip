@@ -32,6 +32,8 @@
 #ifndef LWIP_HDR_LWIPOPTS_H__
 #define LWIP_HDR_LWIPOPTS_H__
 
+#include <string.h>
+
 #define LWIP_NETIF_API 1
 #define LWIP_DEBUG 1
 #define LWIP_STATS_DISPLAY 1
