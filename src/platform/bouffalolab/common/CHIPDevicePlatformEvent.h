@@ -40,6 +40,8 @@ enum PublicPlatformSpecificEventTypes
     kGotIpAddress,
     kGotIpv6Address,
     kWiFiOnDisconnected,
+    // Posted from lwIP callbacks and handled on the Matter event loop.
+    kEthernetNetworkChanged,
 
     /**
      * Posted by the platform when it requires a restart (factory-reset wipe

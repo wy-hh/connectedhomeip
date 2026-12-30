@@ -25,11 +25,6 @@ namespace NetworkCommissioning {
 
 void NetworkEventHandler(const ChipDeviceEvent * event, intptr_t arg);
 
-extern "C" int bflb_matter_wifi_saved_network_load(char * ssid, uint8_t * ssidLen, char * credentials, uint8_t * credentialsLen);
-extern "C" int bflb_matter_wifi_saved_network_store(const char * ssid, uint8_t ssidLen, const char * credentials,
-                                                    uint8_t credentialsLen);
-extern "C" int bflb_matter_wifi_saved_network_delete(void);
-
 #if CHIP_DEVICE_CONFIG_ENABLE_WIFI
 namespace {
 inline constexpr uint8_t kMaxWiFiNetworks                  = 1;

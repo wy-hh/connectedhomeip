@@ -31,14 +31,6 @@ int bflb_matter_wifi_saved_network_store(const char * ssid, uint8_t ssidLen, con
                                          uint8_t credentialsLen);
 int bflb_matter_wifi_saved_network_delete(void);
 
-#if defined(BL602)
-#include <stdint.h>
-void wifi_event_handler(uint32_t code);
-#else
-#include <async_event.h>
-void wifi_event_handler(async_input_event_t ev, void * priv);
-#endif
-
 #ifdef __cplusplus
 }
 #endif

@@ -977,15 +977,23 @@ extern "C" void network_netif_ext_callback(struct netif * nif, netif_nsc_reason_
         }
 
         const uint8_t addressState = netif_ip6_addr_state(nif, addrIndex);
-        if (ip6_addr_islinklocal(netif_ip6_addr(nif, addrIndex)))
-        {
-            return;
-        }
-
         if (addressState != args->ipv6_addr_state_changed.old_state && ip6_addr_ispreferred(addressState))
         {
+            const bool isLinkLocal = ip6_addr_islinklocal(netif_ip6_addr(nif, addrIndex));
+            ChipLogProgress(DeviceLayer, "Posting kGotIpv6Address for %s IPv6 address %s",
+                            isLinkLocal ? "link-local" : "non-link-local", ip6addr_ntoa(netif_ip6_addr(nif, addrIndex)));
             event.Type = DeviceEventType::kGotIpv6Address;
             PlatformMgr().PostEventOrDie(&event);
+
+            if (isLinkLocal)
+            {
+                ChipDeviceEvent interfaceEvent{};
+                interfaceEvent.Type = DeviceEventType::kInterfaceIpAddressChanged;
+                interfaceEvent.InterfaceIpAddressChanged.Type = InterfaceIpChangeType::kIpV6_Assigned;
+                ChipLogProgress(DeviceLayer, "Posting kInterfaceIpAddressChanged for link-local IPv6 address %s",
+                                ip6addr_ntoa(netif_ip6_addr(nif, addrIndex)));
+                PlatformMgr().PostEventOrDie(&interfaceEvent);
+            }
         }
     }
 
